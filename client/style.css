@@ -2198,6 +2198,31 @@ body.touch #utility-bar {
   text-shadow: 0 0 8px rgba(255, 61, 94, 0.56);
 }
 
+#scope.open-optic {
+  --scope-size: 180px;
+  background: none;
+}
+
+#scope.open-optic #scope-lens {
+  box-shadow: none;
+}
+
+#scope.open-optic #scope-lens::before,
+#scope.open-optic #scope-lens::after,
+#scope.open-optic #scope-glare,
+#scope.open-optic #scope-reticle > :not(.scope-center) {
+  display: none;
+}
+
+#scope.open-optic .scope-center-halo {
+  stroke: var(--reticle);
+  opacity: 0.9;
+}
+
+#scope.open-optic #scope-readout {
+  top: calc(50% + 36px);
+}
+
 #orientation-gate {
   display: none;
   position: fixed;

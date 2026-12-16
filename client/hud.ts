@@ -17,6 +17,7 @@ import type {
   WeaponId,
 } from "../shared/types";
 import {
+  type WeaponSpec,
   WEAPON_CATEGORIES,
   WEAPONS,
   WEAPON_ORDER,
@@ -574,13 +575,14 @@ export class Hud {
 
   setAiming(
     aiming: boolean,
-    scoped: boolean,
+    optic?: WeaponSpec["scopeOverlay"],
     zoomLabel = "",
     canCycle = false,
   ): void {
     this.crosshair?.classList.toggle("ads", aiming);
-    this.crosshair?.classList.toggle("hidden", scoped);
-    this.scope?.classList.toggle("visible", scoped);
+    this.crosshair?.classList.toggle("hidden", optic !== undefined);
+    this.scope?.classList.toggle("visible", optic !== undefined);
+    this.scope?.classList.toggle("open-optic", optic === "open");
     if (this.scopeZoom) {
       this.scopeZoom.textContent = zoomLabel;
     }

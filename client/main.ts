@@ -1043,7 +1043,7 @@ function updateCamera(delta: number): void {
     camera.position.set(0, 2.5, 14);
     camera.lookAt(0, 1.4, 0);
     hud.setEnemyTarget(false);
-    hud.setAiming(false, false);
+    hud.setAiming(false);
     hud.setCompass(yaw);
     recoilPitch = 0;
     recoilYaw = 0;
@@ -1141,12 +1141,12 @@ function updateCamera(delta: number): void {
   const spec = WEAPONS[lastWeapon];
   const zoomLevel = spec.zoomLevels?.[scopeIndex];
   const adsFov = zoomLevel?.fov ?? spec.adsFov;
-  const scoped = aiming && spec.scopeOverlay === true;
+  const optic = aiming ? spec.scopeOverlay : undefined;
   const targetFov = aiming ? adsFov : sprinting ? BASE_FOV + 2.5 : BASE_FOV;
   const nextFov = THREE.MathUtils.damp(
     camera.fov,
     targetFov,
-    scoped ? 18 : 14,
+    optic ? 18 : 14,
     delta,
   );
   if (Math.abs(nextFov - camera.fov) > 0.02) {
@@ -1156,7 +1156,7 @@ function updateCamera(delta: number): void {
 
   hud.setAiming(
     aiming,
-    scoped,
+    optic,
     zoomLevel?.label ?? "",
     (spec.zoomLevels?.length ?? 0) > 1,
   );
@@ -1196,7 +1196,7 @@ function updateCamera(delta: number): void {
     crouching,
   );
   gun.update(delta);
-  gun.object.visible = !matchOver && !dead && !scoped;
+  gun.object.visible = !matchOver && !dead && !optic;
 }
 
 function animate(): void {

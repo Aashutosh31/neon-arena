@@ -45,8 +45,8 @@ export interface WeaponSpec {
   adsFov: number;
   /** Optional variable-zoom levels, cycled with V / mouse wheel / touch ZOOM. */
   zoomLevels?: readonly ScopeLevel[];
-  /** Full-screen optic overlay when aiming. */
-  scopeOverlay?: boolean;
+  /** Optic shown in place of the first-person model while aiming. */
+  scopeOverlay?: "open" | "scope";
   recoil: number;
   /** Horizontal kick multipliers applied shot-by-shot through a burst. */
   recoilPattern: readonly number[];
@@ -76,7 +76,12 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
     falloffStart: 50,
     minDamageMultiplier: 0.6,
     automatic: true,
-    adsFov: 58,
+    adsFov: 54,
+    zoomLevels: [
+      { fov: 54, label: "1.5X" },
+      { fov: 42, label: "2X" },
+    ],
+    scopeOverlay: "open",
     recoil: 0.58,
     recoilPattern: [0.18, -0.34, 0.48, -0.56, 0.62, -0.48, 0.3],
     recoilRise: 1.032,
@@ -160,7 +165,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
       { fov: 28, label: "4X" },
       { fov: 16, label: "6X" },
     ],
-    scopeOverlay: true,
+    scopeOverlay: "scope",
     recoil: 1.35,
     recoilPattern: [0.04],
     recoilRise: 1,
@@ -191,7 +196,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
       { fov: 48, label: "2X" },
       { fov: 32, label: "3X" },
     ],
-    scopeOverlay: true,
+    scopeOverlay: "scope",
     recoil: 0.9,
     recoilPattern: [0.1, -0.16, 0.2],
     recoilRise: 1.012,
@@ -222,6 +227,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
       { fov: 58, label: "1.5X" },
       { fov: 44, label: "2X" },
     ],
+    scopeOverlay: "open",
     recoil: 0.8,
     recoilPattern: [0.16, -0.24, 0.3, -0.36, 0.4, -0.32, 0.2],
     recoilRise: 1.026,
