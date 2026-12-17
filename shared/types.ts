@@ -195,7 +195,36 @@ export interface QueueJoinPayload {
   name: string;
 }
 
+export type RoomTeam = "alpha" | "bravo";
+export type RoomTeamSize = 1 | 2 | 3 | 4;
+
+export interface RoomMember {
+  id: string;
+  name: string;
+  team: RoomTeam;
+  ready: boolean;
+}
+
+export interface RoomState {
+  code: string;
+  hostId: string;
+  teamSize: RoomTeamSize;
+  botFill: boolean;
+  phase: "lobby" | "playing" | "results";
+  members: RoomMember[];
+  notice: string;
+}
+
+export type RoomAction =
+  | { type: "create"; name: string }
+  | { type: "join"; name: string; code: string }
+  | { type: "settings"; teamSize: RoomTeamSize; botFill: boolean }
+  | { type: "team"; team: RoomTeam }
+  | { type: "ready"; ready: boolean }
+  | { type: "start" | "rematch" };
+
 export interface ServerToClientEvents {
+  room_state: (state: RoomState) => void;
   game_state: (payload: GameStatePayload) => void;
   player_joined: (player: PlayerState) => void;
   player_left: (playerId: string) => void;
@@ -211,6 +240,7 @@ export interface ServerToClientEvents {
 }
 
 export interface ClientToServerEvents {
+  room_action: (action: RoomAction, reply: (error: string | null) => void) => void;
   queue_join: (payload: QueueJoinPayload) => void;
   queue_leave: () => void;
   player_input: (payload: PlayerInputPayload) => void;

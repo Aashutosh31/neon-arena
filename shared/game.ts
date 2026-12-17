@@ -361,6 +361,7 @@ export class GameSimulation {
     rules: GameRules = DEFAULT_RULES,
     events: GameEvents = {},
     mapObjects: readonly MapObject[] = MAP_OBJECTS,
+    private readonly autoRestart = true,
   ) {
     this.mode = mode;
     this.rules = sanitizeRules(rules);
@@ -1006,14 +1007,14 @@ export class GameSimulation {
   private endMatch(now: number): void {
     this.matchOver = true;
     this.winner = this.pickWinner();
-    this.restartAt = now + MATCH_RESTART_MS;
+    this.restartAt = this.autoRestart ? now + MATCH_RESTART_MS : 0;
     for (const player of this.players.values()) {
       player.input = { ...EMPTY_INPUT, yaw: player.input.yaw };
     }
     this.events.onMatchOver?.(
       this.winner,
       { ...this.scores },
-      MATCH_RESTART_MS,
+      this.autoRestart ? MATCH_RESTART_MS : 0,
     );
   }
 

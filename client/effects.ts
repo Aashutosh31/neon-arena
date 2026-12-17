@@ -138,6 +138,7 @@ function createScorchTexture(): THREE.CanvasTexture {
 }
 
 export class CombatEffects {
+  extraEffects = true;
   private readonly audio: GameAudio;
   private readonly raycaster = new THREE.Raycaster();
   private readonly tracers: Tracer[] = [];
@@ -421,7 +422,7 @@ export class CombatEffects {
     const visualOrigin = muzzle ?? origin;
     const maxRange = Math.min(spec.range, TRACER_RANGE);
 
-    if (muzzle) {
+    if (muzzle && this.extraEffects) {
       this.spawnMuzzleBurst(muzzle, direction, spec.accent, weapon);
     }
 
@@ -492,7 +493,7 @@ export class CombatEffects {
     this.remoteEnd
       .copy(this.remoteOrigin)
       .addScaledVector(this.remoteDirection, TRACER_RANGE);
-    this.spawnFlash(this.remoteOrigin, 0xffcf8f, 0.2, 0.08);
+    if (this.extraEffects) this.spawnFlash(this.remoteOrigin, 0xffcf8f, 0.2, 0.08);
     // Pure ray/box math against the shared map is much cheaper than raycasting
     // the instanced map mesh for every bot shot.
     const cover = nearestCoverDistance(
@@ -504,9 +505,11 @@ export class CombatEffects {
       this.remoteEnd
         .copy(this.remoteOrigin)
         .addScaledVector(this.remoteDirection, cover);
-      this.normal.copy(this.remoteDirection).negate();
-      this.spawnSparks(this.remoteEnd, this.normal, 1, 0xffd9a0);
-      this.spawnFlash(this.remoteEnd, 0xffc27a, 0.22, 0.09);
+      if (this.extraEffects) {
+        this.normal.copy(this.remoteDirection).negate();
+        this.spawnSparks(this.remoteEnd, this.normal, 1, 0xffd9a0);
+        this.spawnFlash(this.remoteEnd, 0xffc27a, 0.22, 0.09);
+      }
     }
     if (weapon === "sniper") {
       this.spawnSniperBeam(this.remoteOrigin, this.remoteEnd);
@@ -691,6 +694,7 @@ export class CombatEffects {
     accent: number,
     power: number,
   ): void {
+    if (!this.extraEffects) return;
     this.setImpactNormal(hit, direction);
     const onPlayer = remotes.isRemoteObject(hit.object);
     this.spawnSparks(

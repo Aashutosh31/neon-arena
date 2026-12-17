@@ -131,6 +131,8 @@
       </div>
       <div id="hit-marker"></div>
       <div id="damage-flash"></div>
+      <output id="diagnostics" hidden></output>
+      <div id="arena-feedback" role="status"></div>
 
       <div id="scoreboard">
         <div class="panel-title">SCOREBOARD</div>
@@ -191,6 +193,8 @@
         <div class="eyebrow">ROUND COMPLETE</div>
         <h2 id="match-over-title">VICTORY</h2>
         <div id="match-over-subtitle"></div>
+        <p id="room-result-status" role="status" hidden></p>
+        <button class="ghost-button room-rematch" type="button" hidden>OPEN REMATCH LOBBY</button>
         <button id="match-leave" class="ghost-button match-leave" type="button">
           RETURN TO MENU
         </button>
@@ -209,6 +213,7 @@
           <button id="leave-button" class="ghost-button" type="button">
             LEAVE MATCH
           </button>
+          <button class="ghost-button room-rematch" type="button" hidden>BACK TO ROOM</button>
         </div>
       </div>
     </div>
@@ -369,6 +374,10 @@
             />
           </label>
 
+          <div class="play-choices">
+            <strong>PLAY SOLO</strong>
+            <button id="play-friends" class="primary-button" type="button">PLAY WITH FRIENDS</button>
+          </div>
           <div class="mode-grid">
             <button id="play-offline-tdm" class="mode-card offline" type="button">
               <span class="mode-kicker">SOLO / BOTS</span>
@@ -382,26 +391,72 @@
               <small>8 operators · 3 minutes</small>
               <em>PLAY OFFLINE</em>
             </button>
-            <button id="play-online-tdm" class="mode-card online" type="button">
-              <span class="mode-kicker">MATCHMAKER</span>
-              <strong>4V4 TDM</strong>
-              <small>Humans + bots fill after 7s</small>
-              <em>FIND MATCH</em>
-            </button>
-            <button id="play-online-ffa" class="mode-card online" type="button">
-              <span class="mode-kicker">MATCHMAKER</span>
-              <strong>FREE FOR ALL</strong>
-              <small>Up to 8 operators</small>
-              <em>FIND MATCH</em>
-            </button>
           </div>
+          <details class="online-modes">
+            <summary>Online (Beta)</summary>
+            <div class="mode-grid">
+              <button id="play-online-tdm" class="mode-card online" type="button">
+                <span class="mode-kicker">MATCHMAKER</span>
+                <strong>4V4 TDM</strong>
+                <small>Humans + bots fill after 7s</small>
+                <em>FIND MATCH</em>
+              </button>
+              <button id="play-online-ffa" class="mode-card online" type="button">
+                <span class="mode-kicker">MATCHMAKER</span>
+                <strong>FREE FOR ALL</strong>
+                <small>Up to 8 operators</small>
+                <em>FIND MATCH</em>
+              </button>
+            </div>
+          </details>
 
           <p class="menu-note">
-            Rounds last 3:00 with a 5-second restart. Online matches are
-            server-authoritative. Offline matches use your custom ruleset.
+            Solo matches use your custom ruleset. Private rooms keep the same
+            invite code between rounds.
           </p>
+          <details id="control-settings">
+            <summary>Controls &amp; display</summary>
+            <label>Mouse sensitivity <input id="setting-look" type="number" min="0.25" max="3" step="0.05" /></label>
+            <label>Scoped sensitivity <input id="setting-scope" type="number" min="0.25" max="3" step="0.05" /></label>
+            <label><input id="setting-effects" type="checkbox" /> Extra combat effects</label>
+            <label><input id="setting-diagnostics" type="checkbox" /> Show local diagnostics</label>
+          </details>
         </section>
       </div>
+    </div>
+
+    <div id="friends" class="overlay">
+      <section class="overlay-card room-card">
+        <div class="eyebrow">PRIVATE TEAM DEATHMATCH</div>
+        <h2>PLAY WITH FRIENDS</h2>
+        <form id="room-entry">
+          <label>Callsign <input id="room-callsign" maxlength="16" autocomplete="off" spellcheck="false" /></label>
+          <button id="room-create" class="primary-button" type="button">CREATE ROOM</button>
+          <label>Room code <input id="room-code-input" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" required /></label>
+          <button class="ghost-button" type="submit">JOIN ROOM</button>
+        </form>
+        <div id="room-lobby" hidden>
+          <div class="room-share">
+            <strong id="room-code"></strong>
+            <button id="room-copy" class="ghost-button" type="button">COPY INVITE LINK</button>
+            <input id="room-link" aria-label="Invite link" readonly />
+          </div>
+          <div class="room-settings">
+            <label>Team size
+              <select id="room-size"><option value="1">1v1</option><option value="2">2v2</option><option value="3">3v3</option><option value="4">4v4</option></select>
+            </label>
+            <label><input id="room-bots" type="checkbox" /> Fill empty slots with bots</label>
+          </div>
+          <div class="room-teams">
+            <section><h3>CYAN</h3><ul id="room-alpha"></ul><button id="room-join-alpha" class="ghost-button" type="button">JOIN CYAN</button></section>
+            <section><h3>EMBER</h3><ul id="room-bravo"></ul><button id="room-join-bravo" class="ghost-button" type="button">JOIN EMBER</button></section>
+          </div>
+          <button id="room-ready" class="primary-button" type="button">READY</button>
+          <button id="room-start" class="primary-button" type="button">START MATCH</button>
+        </div>
+        <p id="room-status" role="status"></p>
+        <button id="room-leave" class="ghost-button" type="button">BACK TO MENU</button>
+      </section>
     </div>
 
     <div id="touch-controls">
@@ -442,6 +497,7 @@
       <div class="touch-weapon-dock" aria-label="Weapon controls">
         <button
           id="touch-reload"
+          data-label="LOAD"
           class="touch-button weapon"
           type="button"
           aria-label="Reload weapon"
@@ -454,6 +510,7 @@
         </button>
         <button
           id="touch-switch"
+          data-label="SWAP"
           class="touch-button weapon"
           type="button"
           aria-label="Switch weapon"
@@ -466,6 +523,7 @@
         </button>
         <button
           id="touch-crouch"
+          data-label="DUCK"
           class="touch-button weapon"
           type="button"
           aria-label="Crouch"
@@ -478,6 +536,7 @@
         </button>
         <button
           id="touch-scope"
+          data-label="ZOOM"
           class="touch-button weapon"
           type="button"
           aria-label="Cycle scope zoom"
@@ -490,6 +549,7 @@
         </button>
         <button
           id="touch-turn"
+          data-label="TURN"
           class="touch-button weapon"
           type="button"
           aria-label="Turn 180 degrees"
@@ -505,6 +565,7 @@
       <div class="touch-combat" aria-label="Combat controls">
         <button
           id="touch-ads"
+          data-label="AIM"
           class="touch-button combat"
           type="button"
           aria-label="Aim down sights"
@@ -517,6 +578,7 @@
         </button>
         <button
           id="touch-jump"
+          data-label="JUMP"
           class="touch-button combat"
           type="button"
           aria-label="Jump"
@@ -528,6 +590,7 @@
         </button>
         <button
           id="touch-fire"
+          data-label="FIRE"
           class="touch-button fire"
           type="button"
           aria-label="Fire weapon"

@@ -53,7 +53,7 @@ const TEAM_MATERIALS: Record<TeamId, THREE.MeshStandardMaterial> = {
   alpha: new THREE.MeshStandardMaterial({
     color: 0x22d3ee,
     emissive: 0x0b6b7a,
-    emissiveIntensity: 0.55,
+    emissiveIntensity: 0.9,
     roughness: 0.46,
     metalness: 0.34,
     flatShading: true,
@@ -61,7 +61,7 @@ const TEAM_MATERIALS: Record<TeamId, THREE.MeshStandardMaterial> = {
   bravo: new THREE.MeshStandardMaterial({
     color: 0xff7a45,
     emissive: 0x7a2d0c,
-    emissiveIntensity: 0.55,
+    emissiveIntensity: 0.9,
     roughness: 0.46,
     metalness: 0.34,
     flatShading: true,

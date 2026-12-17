@@ -59,6 +59,8 @@ export class InputManager {
   private lookTapY = 0;
   private lookTapMoved = false;
   private quickTurnRequested = false;
+  private jumpUntil = 0;
+  private readonly resetHolds: (() => void)[] = [];
 
   constructor() {
     window.addEventListener("keydown", this.onKeyDown);
@@ -74,10 +76,12 @@ export class InputManager {
     this.moveBase?.addEventListener("pointermove", this.onMoveMove);
     this.moveBase?.addEventListener("pointerup", this.onMoveUp);
     this.moveBase?.addEventListener("pointercancel", this.onMoveUp);
+    this.moveBase?.addEventListener("lostpointercapture", this.onMoveUp);
     this.lookZone?.addEventListener("pointerdown", this.onLookDown);
     this.lookZone?.addEventListener("pointermove", this.onLookMove);
     this.lookZone?.addEventListener("pointerup", this.onLookUp);
     this.lookZone?.addEventListener("pointercancel", this.onLookUp);
+    this.lookZone?.addEventListener("lostpointercapture", this.onLookUp);
 
     this.bindHold(this.fireButton, (held) => {
       this.shooting = held;
@@ -89,8 +93,7 @@ export class InputManager {
       this.crouching = held;
     });
     this.bindPress(this.jumpButton, () => {
-      this.keys.add("Space");
-      window.setTimeout(() => this.keys.delete("Space"), 90);
+      this.jumpUntil = performance.now() + 90;
     });
     this.bindPress(this.reloadButton, () => {
       this.reloadRequested = true;
@@ -170,6 +173,7 @@ export class InputManager {
 
   private onMouseMove = (event: MouseEvent): void => {
     if (
+      IS_TOUCH_DEVICE ||
       !this.enabled ||
       document.pointerLockElement === null ||
       this.lookPointer !== null
@@ -181,7 +185,7 @@ export class InputManager {
   };
 
   private onMouseDown = (event: MouseEvent): void => {
-    if (!this.enabled) {
+    if (IS_TOUCH_DEVICE || !this.enabled || document.pointerLockElement === null) {
       return;
     }
     if (event.button === 0) {
@@ -192,6 +196,7 @@ export class InputManager {
   };
 
   private onMouseUp = (event: MouseEvent): void => {
+    if (IS_TOUCH_DEVICE) return;
     if (event.button === 0) {
       this.shooting = false;
     } else if (event.button === 2) {
@@ -215,7 +220,7 @@ export class InputManager {
   };
 
   private onContextMenu = (event: MouseEvent): void => {
-    event.preventDefault();
+    if (this.enabled) event.preventDefault();
   };
 
   private onMoveDown = (event: PointerEvent): void => {
@@ -279,6 +284,7 @@ export class InputManager {
         event.clientY - this.lookTapY,
       );
       if (
+        this.lookTapAt > 0 &&
         now - this.lookTapAt <= 300 &&
         !this.lookTapMoved &&
         distance <= 44
@@ -330,24 +336,34 @@ export class InputManager {
     if (!element) {
       return;
     }
+    let pointer: number | null = null;
+    const reset = (): void => {
+      const id = pointer;
+      pointer = null;
+      setter(false);
+      if (id !== null && element.hasPointerCapture(id)) element.releasePointerCapture(id);
+    };
+    this.resetHolds.push(reset);
     const press = (event: PointerEvent): void => {
-      if (!this.enabled) {
+      if (!this.enabled || pointer !== null) {
         return;
       }
       event.preventDefault();
       event.stopPropagation();
       element.setPointerCapture(event.pointerId);
+      pointer = event.pointerId;
       setter(true);
     };
     const release = (event: PointerEvent): void => {
+      if (event.pointerId !== pointer) return;
       event.preventDefault();
       event.stopPropagation();
-      setter(false);
+      reset();
     };
     element.addEventListener("pointerdown", press);
     element.addEventListener("pointerup", release);
     element.addEventListener("pointercancel", release);
-    element.addEventListener("lostpointercapture", () => setter(false));
+    element.addEventListener("lostpointercapture", release);
   }
 
   private bindPress(element: HTMLElement | null, action: () => void): void {
@@ -381,7 +397,7 @@ export class InputManager {
   }
 
   isJumping(): boolean {
-    return this.keys.has("Space");
+    return this.keys.has("Space") || performance.now() < this.jumpUntil;
   }
 
   isShooting(): boolean {
@@ -459,6 +475,7 @@ export class InputManager {
 
   clear(): void {
     this.keys.clear();
+    this.jumpUntil = 0;
     this.shooting = false;
     this.aiming = false;
     this.crouching = false;
@@ -466,8 +483,15 @@ export class InputManager {
     this.moveY = 0;
     this.lookX = 0;
     this.lookY = 0;
+    if (this.movePointer !== null && this.moveBase?.hasPointerCapture(this.movePointer)) {
+      this.moveBase.releasePointerCapture(this.movePointer);
+    }
+    if (this.lookPointer !== null && this.lookZone?.hasPointerCapture(this.lookPointer)) {
+      this.lookZone.releasePointerCapture(this.lookPointer);
+    }
     this.movePointer = null;
     this.lookPointer = null;
+    for (const reset of this.resetHolds) reset();
     this.lookTapAt = 0;
     this.lookTapMoved = false;
     this.quickTurnRequested = false;

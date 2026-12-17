@@ -17,11 +17,14 @@ import type {
   PlayerInputPayload,
   PlayerShootPayload,
   QueueJoinPayload,
+  RoomState,
+  RoomTeam,
   ServerToClientEvents,
   Vec3,
   WeaponId,
 } from "../shared/types";
 import { isWeaponId } from "../shared/weapons";
+import { PrivateRooms } from "./rooms";
 
 const envFile = resolve(process.cwd(), ".env");
 if (existsSync(envFile) && typeof process.loadEnvFile === "function") {
@@ -132,6 +135,19 @@ const queue = new Map<string, QueueEntry>();
 const socketMatches = new Map<string, string>();
 let matchCounter = 0;
 
+const privateRooms = new PrivateRooms(
+  (room) => io.to(room.members.map(({ id }) => id)).emit("room_state", room),
+  (room) => createMatch("tdm", room.members, Date.now(), room),
+  (room) => {
+    const matchId = `private-${room.code}`;
+    const match = matches.get(matchId);
+    if (!match) return;
+    for (const id of match.humanIds) socketMatches.delete(id);
+    io.in(match.room).socketsLeave(match.room);
+    matches.delete(matchId);
+  },
+);
+
 function readNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
@@ -184,9 +200,13 @@ function broadcastQueueStatus(mode: GameMode, now = Date.now()): void {
   }
 }
 
-function createMatch(mode: GameMode, entries: QueueEntry[], now: number): void {
-  matchCounter += 1;
-  const id = `match-${matchCounter}`;
+function createMatch(
+  mode: GameMode,
+  entries: { id: string; name: string; team?: RoomTeam }[],
+  now: number,
+  privateRoom?: RoomState,
+): void {
+  const id = privateRoom ? `private-${privateRoom.code}` : `match-${++matchCounter}`;
   const room = id;
   const humanIds = new Set<string>();
 
@@ -230,20 +250,28 @@ function createMatch(mode: GameMode, entries: QueueEntry[], now: number): void {
       io.to(room).emit("pickup_collected", { playerId, kind });
     },
     onMatchOver: (winner, scores, restartIn) => {
+      if (privateRoom) privateRooms.finish(privateRoom.code);
       io.to(room).emit("match_over", { winner, scores, restartIn });
     },
-  });
+  }, undefined, !privateRoom);
 
   for (const entry of entries) {
-    queue.delete(entry.socket.id);
-    entry.socket.join(room);
-    humanIds.add(entry.socket.id);
-    socketMatches.set(entry.socket.id, id);
-    game.addPlayer(entry.socket.id, entry.name);
+    queue.delete(entry.id);
+    io.sockets.sockets.get(entry.id)?.join(room);
+    humanIds.add(entry.id);
+    socketMatches.set(entry.id, id);
+    game.addPlayer(entry.id, entry.name, entry.team);
   }
 
-  while (game.playerCount < MAX_MATCH_PLAYERS) {
-    game.addBot();
+  if (!privateRoom) {
+    while (game.playerCount < MAX_MATCH_PLAYERS) game.addBot();
+  } else if (privateRoom.botFill) {
+    for (const team of ["alpha", "bravo"] as const) {
+      const humans = entries.filter((entry) => entry.team === team).length;
+      for (let filled = humans; filled < privateRoom.teamSize; filled += 1) {
+        game.addBot(team);
+      }
+    }
   }
 
   game.start(now);
@@ -284,7 +312,7 @@ function runMatchmaker(now: number): void {
           [selected[index], selected[swap]] = [selected[swap], selected[index]];
         }
       }
-      createMatch(mode, selected, now);
+      createMatch(mode, selected.map(({ socket, name }) => ({ id: socket.id, name })), now);
     }
 
     broadcastQueueStatus(mode, now);
@@ -319,9 +347,18 @@ function removeFromMatch(socketId: string): void {
 io.on("connection", (socket) => {
   console.log(`Socket connected: ${socket.id}`);
 
+  socket.on("room_action", (action, reply) => {
+    if (typeof reply !== "function") return;
+    if (queue.has(socket.id) || (socketMatches.has(socket.id) && !privateRooms.has(socket.id))) {
+      reply("Leave public matchmaking before using private rooms.");
+      return;
+    }
+    reply(privateRooms.handle(socket.id, action));
+  });
+
   socket.on("queue_join", (payload: QueueJoinPayload) => {
     const mode = readMode(payload?.mode);
-    if (!mode || queue.has(socket.id) || socketMatches.has(socket.id)) {
+    if (!mode || queue.has(socket.id) || socketMatches.has(socket.id) || privateRooms.has(socket.id)) {
       return;
     }
     queue.set(socket.id, {
@@ -430,6 +467,7 @@ io.on("connection", (socket) => {
   socket.on("disconnect", (reason) => {
     removeFromQueue(socket.id);
     removeFromMatch(socket.id);
+    privateRooms.leave(socket.id);
     console.log(`Socket disconnected: ${socket.id} (${reason})`);
   });
 });

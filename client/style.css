@@ -34,7 +34,6 @@ body {
   font-family: var(--font);
   user-select: none;
   -webkit-user-select: none;
-  touch-action: none;
 }
 
 button,
@@ -59,6 +58,7 @@ button {
   width: 100%;
   height: 100%;
   outline: none;
+  touch-action: none;
 }
 
 #scope {
@@ -2537,5 +2537,192 @@ body.touch.portrait #orientation-gate {
 
   body.touch.landscape .touch-weapon-dock {
     bottom: 48px;
+  }
+}
+.play-choices,
+.room-share,
+.room-settings,
+#room-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.play-choices {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.online-modes {
+  margin-top: 12px;
+}
+
+.online-modes summary {
+  cursor: pointer;
+  padding: 8px 0;
+}
+
+#friends {
+  overflow: auto;
+}
+
+.room-card {
+  width: min(670px, 95vw);
+  max-height: 94dvh;
+  overflow: auto;
+}
+
+.room-card [hidden],
+.room-card #room-entry[hidden],
+.room-rematch[hidden] {
+  display: none;
+}
+
+.room-card input:not([type="checkbox"]),
+.room-card select {
+  padding: 7px;
+  color: #e2f3fa;
+  background: #101e27;
+  border: 1px solid #45616e;
+}
+
+#room-link {
+  flex: 1 1 180px;
+  min-width: 0;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.room-settings {
+  margin-top: 12px;
+}
+
+.room-teams {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.room-teams section {
+  padding: 8px;
+  border: 1px solid #466070;
+}
+
+.room-teams h3,
+.room-teams ul {
+  margin: 0 0 8px;
+}
+
+.room-teams ul {
+  padding-left: 0;
+  list-style: none;
+}
+
+.room-teams li {
+  overflow-wrap: anywhere;
+}
+
+#room-alpha {
+  color: #9eefff;
+}
+
+#room-bravo {
+  color: #ffc699;
+}
+
+#room-status {
+  min-height: 1em;
+}
+
+.room-card button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+#control-settings {
+  margin-top: 12px;
+}
+
+#control-settings summary {
+  cursor: pointer;
+}
+
+#control-settings label {
+  display: block;
+  margin-top: 8px;
+}
+
+#control-settings input[type="number"] {
+  width: 5em;
+}
+
+.touch-button[data-label] {
+  align-content: center;
+  gap: 1px;
+  color: #d7f7ff;
+}
+
+.touch-button[data-label] .touch-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.touch-button[data-label]::after {
+  content: attr(data-label);
+  font: 700 9px/1 var(--mono);
+}
+
+#diagnostics,
+#arena-feedback {
+  position: absolute;
+  color: #e0f8ff;
+  background: #071219e8;
+  font: 700 11px/1.4 var(--mono);
+  padding: 4px 8px;
+}
+
+#diagnostics {
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+#arena-feedback {
+  top: calc(50% + min(36vmin, 180px));
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+#arena-feedback:empty {
+  display: none;
+}
+
+#scope-reticle .scope-major path {
+  stroke-width: 1.15;
+}
+
+#scope-reticle .scope-center-dot {
+  paint-order: stroke;
+  stroke: #06151d;
+  stroke-width: 1.6px;
+}
+
+#scope-hint {
+  color: #a0bac7;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+
+@media (orientation: landscape) and (max-width: 620px) {
+  body.touch.landscape .touch-utility {
+    bottom: calc(var(--touch-bottom) + var(--stick-size) + 8px);
+    left: var(--touch-left);
+  }
+
+  body.touch.landscape .touch-weapon-dock {
+    bottom: calc(var(--hud-bottom) + 36px);
   }
 }

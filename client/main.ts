@@ -22,6 +22,8 @@ import type {
   GameStatePayload,
   PlayerInputPayload,
   PlayerState,
+  RoomAction,
+  RoomState,
   ServerToClientEvents,
   WeaponId,
 } from "../shared/types";
@@ -33,7 +35,9 @@ import { Hud } from "./hud";
 import { InputManager, IS_TOUCH_DEVICE } from "./input";
 import { PickupManager } from "./pickups";
 import { Gun, Player } from "./player";
+import { bindPreferences } from "./preferences";
 import { RemoteManager } from "./remotes";
+import { RoomPanel } from "./rooms";
 import { createWorld } from "./world";
 
 type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -46,6 +50,7 @@ const orientationFullscreenButton = document.querySelector<HTMLButtonElement>(
   "#orientation-fullscreen",
 );
 const BASE_FOV = IS_TOUCH_DEVICE ? 80 : 75;
+const baseViewSize = Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2));
 
 const world = createWorld(canvas, IS_TOUCH_DEVICE);
 const { scene, camera } = world;
@@ -65,6 +70,10 @@ gun.object.visible = false;
 
 const hud = new Hud();
 const input = new InputManager();
+const roomPanel = new RoomPanel();
+const preferences = bindPreferences(IS_TOUCH_DEVICE);
+const diagnostics = document.querySelector<HTMLOutputElement>("#diagnostics")!;
+const arenaFeedback = document.querySelector<HTMLDivElement>("#arena-feedback")!;
 
 const SERVER_URL =
   (import.meta.env.VITE_SERVER_URL as string | undefined) ?? "";
@@ -81,6 +90,9 @@ let rules: GameRules = DEFAULT_RULES;
 let offlineGame: GameSimulation | null = null;
 let socket: GameSocket | null = null;
 let searchMode: GameMode | null = null;
+let friendsOpen = false;
+let roomState: RoomState | null = null;
+let roomRequest: RoomAction | null = null;
 let currentState: GameStatePayload | null = null;
 let yaw = 0;
 let pitch = 0;
@@ -101,7 +113,12 @@ let wasGrounded = true;
 let lastInputSentAt = 0;
 let inputSequence = 0;
 let lastPingAt = 0;
-let pingInFlight = false;
+let rtt: number | null = null;
+let lastSnapshotAt = 0;
+let snapshotMs = 0;
+let frameMs = 0;
+let lastDiagnosticsAt = 0;
+let arenaFeedbackUntil = 0;
 let hasLockedOnce = false;
 let lastDelta = 1 / 60;
 let frameLookX = 0;
@@ -113,6 +130,15 @@ const muzzleVector = new THREE.Vector3();
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+function hasGameInput(): boolean {
+  return IS_TOUCH_DEVICE || document.pointerLockElement === canvas;
+}
+
+function announce(text: string, duration = 750): void {
+  arenaFeedback.textContent = text;
+  arenaFeedbackUntil = performance.now() + duration;
 }
 
 function localState(): PlayerState | null {
@@ -302,7 +328,7 @@ function startOffline(nextMode: GameMode): void {
   hud.setPing("--");
   document.body.classList.add("playing");
   input.clear();
-  input.setEnabled(true);
+  input.setEnabled(hasGameInput());
   syncState(offlineGame.getState(), true, 0);
   requestPointerLock();
 }
@@ -346,12 +372,56 @@ function ensureSocket(): GameSocket {
   return client;
 }
 
+function openFriends(code = ""): void {
+  friendsOpen = true;
+  hud.startMatch();
+  roomPanel.open(hud.getPlayerName(), code);
+}
+
+function sendRoomAction(action: RoomAction): void {
+  if (roomRequest) return;
+  const client = ensureSocket();
+  roomRequest = action;
+  roomPanel.setPending(true);
+  if (client.connected) {
+    emitRoomAction(client);
+  } else {
+    roomPanel.message("Connecting to the room server…");
+  }
+}
+
+function failRoomAction(message: string): void {
+  roomRequest = null;
+  roomPanel.setPending(false);
+  roomPanel.render(roomState, socket?.id ?? "");
+  roomPanel.message(message);
+}
+
+function emitRoomAction(client: GameSocket): void {
+  const action = roomRequest;
+  if (!action) return;
+  client.timeout(5000).emit("room_action", action, (timeout, error) => {
+    if (socket !== client || roomRequest !== action) return;
+    if (timeout && (action.type === "create" || action.type === "join") && !roomState) {
+      socket = null;
+      client.disconnect();
+    }
+    if (timeout || error) {
+      failRoomAction(error ?? "The room server didn't respond. Try again.");
+    } else {
+      roomRequest = null;
+      roomPanel.setPending(false);
+    }
+  });
+}
+
 function bindSocket(client: GameSocket): void {
   client.on("connect", () => {
     if (socket !== client) {
       return;
     }
     hud.setConnection("ONLINE");
+    if (friendsOpen) emitRoomAction(client);
     if (searchMode && !active) {
       joinQueue(searchMode);
     }
@@ -362,6 +432,10 @@ function bindSocket(client: GameSocket): void {
       return;
     }
     hud.setConnection("OFFLINE");
+    if (friendsOpen && roomRequest) {
+      client.disconnect();
+      failRoomAction("Room server unreachable. Try again, or play solo.");
+    }
     if (searchMode && !active) {
       hud.updateSearching("SERVER UNREACHABLE — RETRYING...");
     }
@@ -372,6 +446,16 @@ function bindSocket(client: GameSocket): void {
       return;
     }
     hud.setConnection("OFFLINE");
+    if (friendsOpen) {
+      const code = roomState?.code ?? "";
+      resetSession();
+      roomState = null;
+      roomRequest = null;
+      openFriends(code);
+      roomPanel.setPending(false);
+      roomPanel.message("Connection lost. Try joining again; the host may need to reopen the lobby.");
+      return;
+    }
     if (online && active) {
       leaveToMenu();
       hud.setConnection("CONNECTION LOST");
@@ -392,16 +476,31 @@ function bindSocket(client: GameSocket): void {
     );
   });
 
+  client.on("room_state", (state) => {
+    if (socket !== client || !friendsOpen) return;
+    roomState = state;
+    if (active && state.phase === "lobby") resetSession();
+    roomPanel.render(state, client.id ?? "");
+    if (state.phase === "lobby") roomPanel.setVisible(true);
+    if (active && state.notice) announce(state.notice, 3000);
+  });
+
   client.on("game_state", (payload) => {
     if (socket !== client) {
       return;
     }
     if (!active || !online) {
-      if (searchMode) {
+      if (searchMode || roomState?.phase === "playing") {
         startOnlineMatch(payload);
       }
       return;
     }
+    const now = performance.now();
+    if (lastSnapshotAt > 0) {
+      const interval = now - lastSnapshotAt;
+      snapshotMs = snapshotMs ? snapshotMs * 0.85 + interval * 0.15 : interval;
+    }
+    lastSnapshotAt = now;
     syncState(payload, false, lastDelta);
   });
 
@@ -548,9 +647,10 @@ function startOnlineMatch(payload: GameStatePayload): void {
   pickups.clear();
   hud.startMatch();
   hud.setConnection("ONLINE");
+  roomPanel.setVisible(false);
   document.body.classList.add("playing");
   input.clear();
-  input.setEnabled(true);
+  input.setEnabled(hasGameInput());
   syncState(payload, false, 1 / 60);
   requestPointerLock();
 }
@@ -579,7 +679,7 @@ function syncState(
       hud.showMatchOver(
         payload.winner ?? "draw",
         payload.scores,
-        MATCH_RESTART_MS,
+        roomState ? 0 : MATCH_RESTART_MS,
         payload,
       );
       input.setEnabled(false);
@@ -595,7 +695,7 @@ function syncState(
     respawnAt = 0;
     hud.hideMatchOver();
     hud.hideDeath();
-    input.setEnabled(true);
+    input.setEnabled(hasGameInput());
     audio.playSpawn();
     requestPointerLock();
   }
@@ -651,7 +751,7 @@ function syncState(
     local.reloading,
   );
   hud.updateTimer(payload.matchTime);
-  hud.updateTeam(payload);
+  hud.updateTeam(payload, roomState?.teamSize);
   hud.updateScoreboard(payload.players, playerId);
   remotes.sync(payload.players, playerId);
 }
@@ -674,7 +774,7 @@ function handleLocalRespawn(player: PlayerState): void {
   resetScopeIndex(player.weapon);
   if (!matchOver) {
     audio.playSpawn();
-    input.setEnabled(true);
+    input.setEnabled(hasGameInput());
   }
 }
 
@@ -727,6 +827,7 @@ function requestReload(): void {
     return;
   }
   gun.reload(spec.reloadTimeMs);
+  announce("RELOADING");
   audio.playReload();
   if (offlineGame) {
     offlineGame.reload(playerId, Date.now());
@@ -743,6 +844,7 @@ function requestWeapon(weapon: WeaponId): void {
   resetFireState();
   gun.setWeapon(weapon);
   resetScopeIndex(weapon);
+  announce(WEAPONS[weapon].name.toUpperCase());
   if (offlineGame) {
     offlineGame.selectWeapon(playerId, weapon);
   } else {
@@ -934,20 +1036,18 @@ function sendInput(now: number): void {
   socket.emit("player_input", payload);
 }
 
-function requestPointerLock(): void {
-  const target = canvas;
-  if (!target || IS_TOUCH_DEVICE || document.pointerLockElement === target) {
+async function requestPointerLock(): Promise<void> {
+  if (hasGameInput() || !canvas) {
     return;
   }
   try {
-    const result = target.requestPointerLock() as unknown as
-      | Promise<void>
-      | undefined;
-    if (result && typeof result.catch === "function") {
-      result.catch(() => undefined);
-    }
+    await canvas.requestPointerLock({ unadjustedMovement: true });
   } catch {
-    return;
+    try {
+      await canvas.requestPointerLock();
+    } catch {
+      hud.setLockHint(active && !paused && !matchOver);
+    }
   }
 }
 
@@ -958,7 +1058,7 @@ function pauseGame(): void {
   paused = true;
   triggerWasDown = false;
   input.setEnabled(false);
-  input.clear();
+  if (online) sendInput(performance.now());
   hud.showPause();
   if (document.pointerLockElement) {
     document.exitPointerLock();
@@ -972,7 +1072,7 @@ function resumeGame(): void {
   paused = false;
   hud.hidePause();
   if (!matchOver) {
-    input.setEnabled(true);
+    input.setEnabled(hasGameInput());
     requestPointerLock();
   }
 }
@@ -981,16 +1081,29 @@ function cancelSearch(): void {
   if (active) {
     return;
   }
-  searchMode = null;
-  socket?.emit("queue_leave");
-  hud.showMenu();
-  hud.setConnection(socket?.connected ? "ONLINE" : "LOCAL");
+  leaveToMenu();
 }
 
 function leaveToMenu(): void {
   const previous = socket;
   socket = null;
   searchMode = null;
+  friendsOpen = false;
+  roomState = null;
+  roomRequest = null;
+  roomPanel.setPending(false);
+  roomPanel.render(null, "");
+  roomPanel.setVisible(false);
+  if (previous) {
+    previous.emit("queue_leave");
+    previous.disconnect();
+  }
+  resetSession();
+  hud.showMenu();
+  hud.setConnection("LOCAL");
+}
+
+function resetSession(): void {
   active = false;
   online = false;
   paused = false;
@@ -1002,13 +1115,15 @@ function leaveToMenu(): void {
   offlineGame = null;
   triggerWasDown = false;
   resetFireState();
+  rtt = null;
+  lastSnapshotAt = 0;
+  snapshotMs = 0;
+  lastPingAt = 0;
+  frameMs = 0;
+  arenaFeedbackUntil = 0;
+  arenaFeedback.textContent = "";
   lastWeapon = "rifle";
   hasLockedOnce = false;
-
-  if (previous) {
-    previous.emit("queue_leave");
-    previous.disconnect();
-  }
 
   if (document.pointerLockElement) {
     document.exitPointerLock();
@@ -1028,11 +1143,9 @@ function leaveToMenu(): void {
   stepDistance = 0;
   wasGrounded = true;
   document.body.classList.remove("playing");
-  hud.showMenu();
   hud.hideDeath();
   hud.hidePause();
   hud.hideMatchOver();
-  hud.setConnection("LOCAL");
   hud.setPing("--");
   hud.setLockHint(false);
 }
@@ -1201,13 +1314,15 @@ function updateCamera(delta: number): void {
 
 function animate(): void {
   window.requestAnimationFrame(animate);
-  const delta = Math.min(clock.getDelta(), 0.05);
+  const frameSeconds = clock.getDelta();
+  const delta = Math.min(frameSeconds, 0.05);
   lastDelta = delta;
   const now = performance.now();
   const canControl =
     active && !paused && !matchOver && !dead && !searchMode;
   frameLookX = 0;
   frameLookY = 0;
+  effects.extraEffects = preferences.effects;
 
   if (canControl) {
     if (input.consumeQuickTurn()) {
@@ -1217,16 +1332,15 @@ function animate(): void {
     frameLookX = look.x;
     frameLookY = look.y;
     if (look.x !== 0 || look.y !== 0) {
-      const zoomScale = THREE.MathUtils.clamp(
-        camera.fov / BASE_FOV,
-        0.25,
-        1,
-      );
+      const zoomScale = Math.min(1, Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / baseViewSize);
       const flickBoost = IS_TOUCH_DEVICE
         ? 1 + Math.min(Math.hypot(look.x, look.y) / 52, 1) * 0.45
         : 1;
       const sensitivity =
-        (IS_TOUCH_DEVICE ? 0.0052 : 0.0022) * zoomScale * flickBoost;
+        (IS_TOUCH_DEVICE
+          ? 0.0052
+          : 0.0022 * (input.isAiming() ? preferences.scope : preferences.look)) *
+        zoomScale * flickBoost;
       yaw -= look.x * sensitivity;
       pitch = clamp(
         pitch - look.y * sensitivity,
@@ -1304,22 +1418,31 @@ function animate(): void {
     hud.updateMatchRestart();
   }
 
-  if (
-    online &&
-    socket?.connected &&
-    now - lastPingAt > 2000 &&
-    !pingInFlight
-  ) {
+  if (online && socket?.connected && now - lastPingAt > 2000) {
+    const client = socket;
     lastPingAt = now;
-    pingInFlight = true;
     const sentAt = performance.now();
-    socket.emit("client_ping", () => {
-      pingInFlight = false;
-      hud.setPing(`${Math.round(performance.now() - sentAt)} MS`);
+    client.timeout(1800).emit("client_ping", (error) => {
+      if (socket !== client || !online) return;
+      rtt = error ? null : Math.round(performance.now() - sentAt);
+      hud.setPing(rtt === null ? "--" : `${rtt} MS`);
     });
-    window.setTimeout(() => {
-      pingInFlight = false;
-    }, 4000);
+  }
+  if (arenaFeedbackUntil && now >= arenaFeedbackUntil) {
+    arenaFeedbackUntil = 0;
+    arenaFeedback.textContent = "";
+  }
+  diagnostics.hidden = !active || !preferences.diagnostics;
+  if (!diagnostics.hidden) {
+    const interval = frameSeconds * 1000;
+    frameMs = frameMs ? frameMs * 0.9 + interval * 0.1 : interval;
+    if (now - lastDiagnosticsAt >= 500) {
+      lastDiagnosticsAt = now;
+      const snapshot = online && snapshotMs > 0 && now - lastSnapshotAt < 1000
+        ? `${Math.round(snapshotMs)} ms (${(1000 / snapshotMs).toFixed(1)} Hz)`
+        : "—";
+      diagnostics.textContent = `Frame ${frameMs.toFixed(1)} ms · RTT ${rtt === null ? "—" : `${rtt} ms`} · Snapshots ${snapshot}`;
+    }
   }
 
   hud.setLockHint(
@@ -1375,6 +1498,14 @@ hud.bindGame({
   selectWeapon: requestWeapon,
 });
 
+roomPanel.bind((action) => {
+  if (action.type === "create" || action.type === "join" || action.type === "start") {
+    void enterImmersiveMode();
+  }
+  sendRoomAction(action);
+}, leaveToMenu);
+document.querySelector("#play-friends")?.addEventListener("click", () => openFriends());
+
 document.body.classList.toggle("touch", IS_TOUCH_DEVICE);
 updateViewportMode();
 orientationFullscreenButton?.addEventListener("click", () => {
@@ -1386,6 +1517,8 @@ hud.showMenu();
 hud.setConnection("LOCAL");
 hud.setPing("--");
 input.setEnabled(false);
+const inviteCode = new URL(location.href).searchParams.get("room");
+if (inviteCode) openFriends(inviteCode.slice(0, 6));
 
 canvas.addEventListener("click", () => {
   if (active && !paused && !matchOver && !IS_TOUCH_DEVICE) {
@@ -1414,10 +1547,9 @@ document.addEventListener("pointerlockerror", () => {
 });
 
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && active && !paused && !matchOver) {
-    pauseGame();
-  }
+  if (document.hidden) pauseGame();
 });
+window.addEventListener("blur", pauseGame);
 
 window.addEventListener("resize", onResize);
 window.visualViewport?.addEventListener("resize", onResize);

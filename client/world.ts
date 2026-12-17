@@ -1,8 +1,4 @@
 import * as THREE from "three";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { ARENA_HALF_EXTENT, EYE_HEIGHT } from "../shared/constants";
 import {
   FLOOR_SIZE,
@@ -48,8 +44,8 @@ export function createWorld(
   const scene = new THREE.Scene();
   scene.background = environment;
   scene.environment = environment;
-  scene.environmentIntensity = 0.72;
-  scene.fog = new THREE.Fog(0x07121f, 78, 255);
+  scene.environmentIntensity = 0.38;
+  scene.fog = new THREE.Fog(0x101820, 78, 255);
 
   const camera = new THREE.PerspectiveCamera(
     mobile ? 80 : 75,
@@ -98,9 +94,8 @@ export function createWorld(
     new THREE.MeshStandardMaterial({
       color: 0xe8fbff,
       map: floorTexture,
-      roughness: 0.52,
-      metalness: 0.46,
-      envMapIntensity: 0.82,
+      roughness: 0.94,
+      metalness: 0.06,
     }),
   );
   floorMesh.rotation.x = -Math.PI / 2;
@@ -128,18 +123,17 @@ export function createWorld(
   );
   const gridMaterial = grid.material as THREE.LineBasicMaterial;
   gridMaterial.transparent = true;
-  gridMaterial.opacity = 0.32;
+  gridMaterial.opacity = 0.1;
   grid.position.y = FLOOR_Y + 0.001;
   scene.add(grid);
 
   const mapGeometry = new THREE.BoxGeometry(1, 1, 1);
   const mapMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.58,
-    metalness: 0.32,
-    emissive: 0x081b27,
-    emissiveIntensity: 0.55,
-    envMapIntensity: 0.72,
+    roughness: 0.86,
+    metalness: 0.14,
+    emissive: 0x11171b,
+    emissiveIntensity: 0.4,
     flatShading: true,
   });
   const mapMesh = new THREE.InstancedMesh(
@@ -156,6 +150,7 @@ export function createWorld(
   const instanceScale = new THREE.Vector3();
   const instanceQuaternion = new THREE.Quaternion();
   const instanceColor = new THREE.Color();
+  const concreteTint = new THREE.Color(0x343839);
 
   MAP_OBJECTS.forEach((object, index) => {
     instancePosition.set(
@@ -170,7 +165,7 @@ export function createWorld(
       instanceScale,
     );
     mapMesh.setMatrixAt(index, instanceMatrix);
-    mapMesh.setColorAt(index, instanceColor.setHex(object.color));
+    mapMesh.setColorAt(index, instanceColor.setHex(object.color).lerp(concreteTint, 0.68));
   });
   mapMesh.instanceMatrix.needsUpdate = true;
   if (mapMesh.instanceColor) {
@@ -186,7 +181,7 @@ export function createWorld(
     new THREE.MeshStandardMaterial({
       color: 0x0b3440,
       emissive: 0x00b8d4,
-      emissiveIntensity: 0.95,
+      emissiveIntensity: 0.26,
       roughness: 0.38,
       metalness: 0.45,
     }),
@@ -292,36 +287,13 @@ export function createWorld(
   addStreetGuide(scene);
   addStars(scene);
 
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  const bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(window.innerWidth, window.innerHeight),
-    mobile ? 0.34 : 0.52,
-    0.55,
-    mobile ? 0.8 : 0.72,
-  );
-  composer.addPass(bloomPass);
-  composer.addPass(new OutputPass());
-
-  // Bloom runs at a fraction of the base resolution. The blur is soft by
-  // nature, so this is nearly invisible while cutting its fill cost by over
-  // half, which matters most during sustained fire.
-  const bloomScale = mobile ? 0.5 : 0.62;
-  const resize = (width: number, height: number): void => {
-    renderer.setSize(width, height);
-    composer.setSize(width, height);
-    const ratio = renderer.getPixelRatio();
-    bloomPass.setSize(width * ratio * bloomScale, height * ratio * bloomScale);
-  };
-  resize(window.innerWidth, window.innerHeight);
-
   return {
     renderer,
     scene,
     camera,
     staticMeshes: [floorMesh, mapMesh],
-    render: () => composer.render(),
-    resize,
+    render: () => renderer.render(scene, camera),
+    resize: (width, height) => renderer.setSize(width, height),
   };
 }
 
@@ -504,13 +476,33 @@ function addFountain(scene: THREE.Scene): void {
   );
   jet.position.y = 1.45;
   scene.add(jet);
+
+  // A holographic beacon over the existing plaza fountain, above play space.
+  const beacon = new THREE.Group();
+  beacon.position.y = 6.5;
+  beacon.rotation.set(0.28, 0.25, -0.24);
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(2.1, 0.14, 6, 12),
+    new THREE.MeshBasicMaterial({ color: 0x87e5ed }),
+  );
+  const core = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.84),
+    new THREE.MeshStandardMaterial({
+      color: 0xb86939,
+      emissive: 0xd06b24,
+      emissiveIntensity: 0.65,
+      roughness: 0.8,
+    }),
+  );
+  beacon.add(ring, core);
+  scene.add(beacon);
 }
 
 function addStreetGuide(scene: THREE.Scene): void {
   const material = new THREE.MeshBasicMaterial({
     color: 0x00b8d4,
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.1,
     side: THREE.DoubleSide,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
@@ -687,7 +679,7 @@ function createGroundTexture(): THREE.CanvasTexture {
     return new THREE.CanvasTexture(canvas);
   }
 
-  context.fillStyle = "#08121c";
+  context.fillStyle = "#161d22";
   context.fillRect(0, 0, canvas.width, canvas.height);
 
   const random = seededRandom(0x61737068);
@@ -706,7 +698,7 @@ function createGroundTexture(): THREE.CanvasTexture {
     );
   }
 
-  context.strokeStyle = "rgba(42, 111, 133, 0.28)";
+  context.strokeStyle = "rgba(8, 11, 14, 0.45)";
   context.lineWidth = 1;
   for (const value of [0, 64, 128, 192]) {
     context.beginPath();

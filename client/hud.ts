@@ -433,10 +433,10 @@ export class Hud {
     }
   }
 
-  updateTeam(state: GameStatePayload): void {
+  updateTeam(state: GameStatePayload, teamSize = 4): void {
     if (this.modeLabel) {
       this.modeLabel.textContent =
-        state.mode === "tdm" ? "TEAM DEATHMATCH 4V4" : "FREE FOR ALL";
+        state.mode === "tdm" ? `TEAM DEATHMATCH ${teamSize}V${teamSize}` : "FREE FOR ALL";
     }
     this.teamScores?.classList.toggle("hidden", state.mode === "ffa");
     this.ffaStatus?.classList.toggle("hidden", state.mode !== "ffa");

@@ -1,0 +1,54 @@
+# Neon Arena
+
+Neon Arena is a browser arena shooter with eight weapons and a shared city map. Play a bot match on your own, invite friends to a private team match, or join public matchmaking.
+
+## Run locally
+
+Requires Node.js 20+ and npm.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open <http://localhost:5173>. Vite forwards game connections to the Socket.IO server on port 3000. To run the production build locally:
+
+```sh
+npm run build
+SERVE_CLIENT=true PORT=4173 npm start
+```
+
+Open <http://localhost:4173>. `npm run typecheck` checks TypeScript; `npm test` runs the private-room integration checks against a local server.
+
+## Play modes
+
+- **Play Solo:** Bot Team Deathmatch and Free for All start locally without waiting for a server. Use the custom-rules panel to change bot count, round time and gameplay rules, or import/export a JSON ruleset.
+- **Play with Friends:** Create a private room and pick 1v1 through 4v4. Share the six-character code or copy the invite link. Guests pick Cyan or Ember and press **Ready**; the host presses **Start Match**. With bot fill off, both teams need a human and open slots stay empty. With bot fill on, bots fill each side to the selected size. Only the host can change settings, start, or reopen the lobby for a rematch. If the host leaves, another player takes over. Empty rooms close immediately.
+- **Online (Beta):** Public TDM and FFA use separate matchmaking queues. Open slots fill with bots after the queue timer; this wait is separate from network latency.
+
+Private rooms and public matches are hosted in memory. No account is needed. A disconnected player can rejoin a private room when its lobby is open and has space.
+
+## Controls
+
+| Desktop | Action |
+| --- | --- |
+| Click the arena | Capture mouse |
+| WASD / Space / Shift / Ctrl | Move / jump / sprint / crouch |
+| Left click / right click | Fire / hold to aim |
+| V or mouse wheel while aiming | Cycle supported optics |
+| R / Q or 1–8 | Reload / switch weapons |
+| G / H | Grenade / medkit |
+| Esc | Release mouse and pause |
+
+On Android, turn the phone sideways. Drag the left stick to move and drag the open play area to look. The action buttons work alongside both touches. Returning after an app switch requires pressing **Resume**. Use **Controls & display** in the main menu to set separate normal/scoped mouse sensitivity, toggle extra effects, or show diagnostics. The map uses emissive accents without a bloom pass; turning extra effects off skips smoke, casings, and extra impact particles while retaining tracers and hit markers. Diagnostics show local frame interval, round-trip ping and observed snapshot cadence; they do not measure input-to-hit latency.
+
+## Manual playtest
+
+1. Open the game in two tabs at the same address. In tab A create a 1v1 room. In tab B join using its link or code, pick the opposite team, and ready up. Start from A and check that only the two humans appear.
+2. From the host's pause menu choose **Back to room** (or **Open rematch lobby** after the round). Switch to 2v2 with bot fill on, ready up again, and confirm each team has one human and one bot. Close the host tab to verify host transfer.
+3. Try both solo modes, a JSON ruleset round-trip, and a public queue. In a match, check right-click aiming, weapon swap/reload, Esc, and Resume.
+4. On a real Android phone, hold the stick, drag to look with a second finger and fire with a third. Switch apps while holding a control, return, and confirm nothing moves or fires until you touch it again. For LAN testing use the host computer's LAN address and serve the game on port 4173. For devices on separate networks, use the same reachable game URL connected to the same Socket.IO server. A localhost invite only works on the host device; on LAN, enter the room code manually if clipboard access is unavailable.
+
+## License
+
+[MIT](LICENSE)
