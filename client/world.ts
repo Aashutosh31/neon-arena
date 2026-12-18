@@ -39,6 +39,12 @@ export function createWorld(
   renderer.toneMappingExposure = 1.1;
   renderer.shadowMap.enabled = shadows;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // Only the fixed buildings, roofs and sidewalks cast directional shadows.
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = shadows;
+  canvas.addEventListener("webglcontextrestored", () => {
+    renderer.shadowMap.needsUpdate = shadows;
+  });
 
   const environment = createCityEnvironment();
   const scene = new THREE.Scene();
@@ -128,8 +134,17 @@ export function createWorld(
   scene.add(grid);
 
   const mapGeometry = new THREE.BoxGeometry(1, 1, 1);
+  // Bake a subtle grime gradient into the shared wall vertices.
+  const vertices = mapGeometry.getAttribute("position");
+  const tones = new Float32Array(vertices.count * 3);
+  for (let i = 0; i < vertices.count; i += 1) {
+    const shade = vertices.getY(i) < 0 ? 0.56 : 1;
+    tones.fill(shade, i * 3, i * 3 + 3);
+  }
+  mapGeometry.setAttribute("color", new THREE.BufferAttribute(tones, 3));
   const mapMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff,
+    vertexColors: true,
     roughness: 0.86,
     metalness: 0.14,
     emissive: 0x11171b,

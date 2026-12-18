@@ -8,6 +8,9 @@ interface RemotePlayer {
   targetPosition: THREE.Vector3;
   targetQuaternion: THREE.Quaternion;
   targetScaleY: number;
+  legs: [THREE.Mesh, THREE.Mesh];
+  grounded: boolean;
+  stridePhase: number;
 }
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
@@ -109,20 +112,17 @@ function addArm(
   parent.add(arm);
 }
 
-function addLeg(
-  parent: THREE.Object3D,
-  material: THREE.Material,
-  x: number,
-): THREE.Group {
+function buildLegGeometry(): THREE.BufferGeometry {
   const leg = new THREE.Group();
-  leg.position.set(x, 0.86, 0);
-  addBox(leg, material, 0.21, 0.37, 0.24, 0, -0.19, 0);
+  addBox(leg, SUIT_MATERIAL, 0.21, 0.37, 0.24, 0, -0.19, 0);
   addBox(leg, SUIT_MATERIAL, 0.17, 0.32, 0.2, 0, -0.52, 0.01);
   addBox(leg, SUIT_MATERIAL, 0.22, 0.14, 0.31, 0, -0.73, -0.045);
-  addBox(leg, VISOR_MATERIAL, 0.15, 0.07, 0.04, 0, -0.37, -0.13);
-  parent.add(leg);
-  return leg;
+  addBox(leg, SUIT_MATERIAL, 0.18, 0.13, 0.075, 0, -0.37, -0.105);
+  mergeStaticMeshes(leg);
+  return (leg.children[0] as THREE.Mesh).geometry;
 }
+
+const LEG_GEOMETRY = buildLegGeometry();
 
 export class RemoteManager {
   private readonly scene: THREE.Scene;
@@ -202,6 +202,7 @@ export class RemoteManager {
     );
     remote.targetScaleY =
       1.04 * (state.crouching ? CROUCH_HEIGHT / PLAYER_HEIGHT : 1);
+    remote.grounded = state.grounded;
     this.setAlive(remote, state.health > 0);
   }
 
@@ -221,6 +222,9 @@ export class RemoteManager {
     remote.group.position.copy(remote.targetPosition);
     remote.group.quaternion.copy(remote.targetQuaternion);
     remote.group.scale.y = remote.targetScaleY;
+    remote.grounded = state.grounded;
+    remote.stridePhase = 0;
+    for (const leg of remote.legs) leg.rotation.set(0, 0, 0);
     this.setAlive(remote, true);
   }
 
@@ -255,6 +259,10 @@ export class RemoteManager {
   updateVisuals(delta: number): void {
     const blend = 1 - Math.exp(-15 * delta);
     for (const remote of this.players.values()) {
+      if (!remote.group.visible) continue;
+      const { position, quaternion } = remote.group;
+      const dx = (remote.targetPosition.x - position.x) * blend;
+      const dz = (remote.targetPosition.z - position.z) * blend;
       remote.group.position.lerp(remote.targetPosition, blend);
       remote.group.quaternion.slerp(remote.targetQuaternion, blend);
       remote.group.scale.y = THREE.MathUtils.lerp(
@@ -262,6 +270,22 @@ export class RemoteManager {
         remote.targetScaleY,
         blend,
       );
+      // Project actual travel into the operator's facing direction, so
+      // strafing, backpedalling and standing against cover look different.
+      const distance = Math.hypot(dx, dz);
+      if (remote.grounded) remote.stridePhase += distance * 2.1;
+      const swing = Math.sin(remote.stridePhase) * Math.min(0.58, distance / Math.max(0.001, delta * 9));
+      const sin = 2 * quaternion.y * quaternion.w;
+      const cos = 1 - 2 * quaternion.y * quaternion.y;
+      const scale = swing / Math.max(0.0001, distance);
+      const forward = remote.grounded ? -(dx * sin + dz * cos) * scale : 0.32;
+      const side = remote.grounded ? (dx * cos - dz * sin) * scale * 0.55 : 0;
+      for (let i = 0; i < 2; i += 1) {
+        const leg = remote.legs[i];
+        const sign = i === 0 ? 1 : -1;
+        leg.rotation.x += (sign * forward - leg.rotation.x) * blend;
+        leg.rotation.z += (sign * side - leg.rotation.z) * blend;
+      }
     }
   }
 
@@ -296,8 +320,6 @@ export class RemoteManager {
 
     addArm(group, material, -0.34, 0.82, 0.42);
     addArm(group, material, 0.34, 0.78, -0.05);
-    addLeg(group, material, -0.14);
-    addLeg(group, material, 0.14);
 
     const weapon = new THREE.Group();
     weapon.position.set(0.22, 1.0, -0.37);
@@ -333,6 +355,13 @@ export class RemoteManager {
     group.add(ring);
     group.scale.setScalar(1.04);
     mergeStaticMeshes(group);
+    const legs: [THREE.Mesh, THREE.Mesh] = [
+      new THREE.Mesh(LEG_GEOMETRY, SUIT_MATERIAL),
+      new THREE.Mesh(LEG_GEOMETRY, SUIT_MATERIAL),
+    ];
+    legs[0].position.set(-0.14, 0.86, 0);
+    legs[1].position.set(0.14, 0.86, 0);
+    group.add(...legs);
 
     group.position.set(
       state.position.x,
@@ -348,6 +377,9 @@ export class RemoteManager {
 
     const remote: RemotePlayer = {
       group,
+      legs,
+      grounded: state.grounded,
+      stridePhase: 0,
       targetPosition: group.position.clone(),
       targetQuaternion,
       targetScaleY: 1.04,

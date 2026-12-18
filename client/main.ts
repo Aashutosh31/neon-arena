@@ -120,7 +120,6 @@ let frameMs = 0;
 let lastDiagnosticsAt = 0;
 let arenaFeedbackUntil = 0;
 let hasLockedOnce = false;
-let lastDelta = 1 / 60;
 let frameLookX = 0;
 let frameLookY = 0;
 
@@ -329,7 +328,7 @@ function startOffline(nextMode: GameMode): void {
   document.body.classList.add("playing");
   input.clear();
   input.setEnabled(hasGameInput());
-  syncState(offlineGame.getState(), true, 0);
+  syncState(offlineGame.getState(), true);
   requestPointerLock();
 }
 
@@ -501,7 +500,7 @@ function bindSocket(client: GameSocket): void {
       snapshotMs = snapshotMs ? snapshotMs * 0.85 + interval * 0.15 : interval;
     }
     lastSnapshotAt = now;
-    syncState(payload, false, lastDelta);
+    syncState(payload, false);
   });
 
   client.on("player_shoot", (payload) => {
@@ -651,14 +650,13 @@ function startOnlineMatch(payload: GameStatePayload): void {
   document.body.classList.add("playing");
   input.clear();
   input.setEnabled(hasGameInput());
-  syncState(payload, false, 1 / 60);
+  syncState(payload, false);
   requestPointerLock();
 }
 
 function syncState(
   payload: GameStatePayload,
   authoritative: boolean,
-  delta: number,
 ): void {
   const wasMatchOver = matchOver;
   currentState = payload;
@@ -722,16 +720,8 @@ function syncState(
     local.position.y,
     local.position.z,
   );
-  if (authoritative) {
+  if (authoritative || local.health <= 0 || localPlayer.position.distanceToSquared(targetVector) > 9) {
     localPlayer.snapTo(local.position);
-  } else {
-    const distance = localPlayer.position.distanceTo(targetVector);
-    if (distance > 3 || local.health <= 0) {
-      localPlayer.snapTo(local.position);
-    } else {
-      const blend = 1 - Math.exp(-18 * Math.max(delta, 1 / 120));
-      localPlayer.smoothTo(targetVector, blend);
-    }
   }
 
   if (local.weapon !== lastWeapon) {
@@ -761,6 +751,7 @@ function handleLocalRespawn(player: PlayerState): void {
   respawnAt = 0;
   hud.hideDeath();
   localPlayer.reset(player.position);
+  targetVector.copy(localPlayer.position);
   yaw = player.rotation.y;
   pitch = 0;
   recoilPitch = 0;
@@ -1175,16 +1166,15 @@ function updateCamera(delta: number): void {
   const canControl = active && !paused && !matchOver && !dead;
   const aiming =
     !paused && !matchOver && !dead && input.isAiming();
-  const movingInput =
-    canControl &&
-    local !== null &&
-    local.grounded &&
-    (input.isMovingForward() ||
-      input.isMovingBackward() ||
-      input.isMovingLeft() ||
-      input.isMovingRight());
-  const sprinting = movingInput && input.isSprinting() && !aiming;
+  const stepped = Math.hypot(
+    localPlayer.position.x - lastStepX,
+    localPlayer.position.z - lastStepZ,
+  );
+  const walking = canControl && local?.grounded && stepped < 1;
+  const movementSpeed = walking ? Math.min(9, stepped / Math.max(delta, 0.001)) : 0;
+  const movingInput = movementSpeed > 0.25;
   const crouching = local?.crouching === true || input.isCrouching();
+  const sprinting = movingInput && input.isSprinting() && input.isMovingForward() && !aiming && !crouching;
 
   const spreadSpec = WEAPONS[lastWeapon];
   const stanceSpread = crouching ? 0.72 : 1;
@@ -1214,12 +1204,11 @@ function updateCamera(delta: number): void {
     ),
   );
 
-  const targetBob = movingInput
-    ? (sprinting ? 1.35 : 1) * (crouching ? 0.4 : 1)
-    : 0;
+  const targetBob = movementSpeed / 6 * (crouching ? 0.6 : 1);
   bobAmount = THREE.MathUtils.damp(bobAmount, targetBob, 8, delta);
+  const stride = sprinting ? 2.15 : crouching ? 1.15 : 1.5;
   if (movingInput) {
-    bobPhase += delta * (sprinting ? 12.5 : 8.5) * (crouching ? 0.75 : 1);
+    bobPhase += stepped * Math.PI / stride;
   }
   const bobScale = aiming ? 0.18 : 1;
   const bobY = Math.sin(bobPhase * 2) * 0.017 * bobAmount * bobScale;
@@ -1274,17 +1263,13 @@ function updateCamera(delta: number): void {
     (spec.zoomLevels?.length ?? 0) > 1,
   );
   if (local && local.health > 0) {
-    const stepX = localPlayer.position.x - lastStepX;
-    const stepZ = localPlayer.position.z - lastStepZ;
-    const stepped = Math.hypot(stepX, stepZ);
-    if (local.grounded && movingInput && stepped < 3) {
+    if (movingInput) {
       stepDistance += stepped;
-      const stride = sprinting ? 2.15 : crouching ? 1.15 : 1.5;
       if (stepDistance >= stride) {
-        stepDistance = 0;
+        stepDistance -= stride;
         audio.playFootstep(sprinting);
       }
-    } else if (!local.grounded || !movingInput) {
+    } else if (!local.grounded || bobAmount < 0.05) {
       stepDistance = 0;
     }
     if (local.grounded && !wasGrounded) {
@@ -1299,7 +1284,6 @@ function updateCamera(delta: number): void {
   lastStepZ = localPlayer.position.z;
 
   gun.setAiming(aiming);
-  const movementSpeed = movingInput ? (sprinting ? 8 : 5) : 0;
   gun.setMotion(
     frameLookX,
     frameLookY,
@@ -1307,6 +1291,7 @@ function updateCamera(delta: number): void {
     local?.grounded !== false,
     sprinting,
     crouching,
+    bobPhase,
   );
   gun.update(delta);
   gun.object.visible = !matchOver && !dead && !optic;
@@ -1316,7 +1301,11 @@ function animate(): void {
   window.requestAnimationFrame(animate);
   const frameSeconds = clock.getDelta();
   const delta = Math.min(frameSeconds, 0.05);
-  lastDelta = delta;
+  // Snapshots arrive at 20 Hz. Follow their latest position every display
+  // frame, rather than applying one frame's worth of smoothing per packet.
+  if (active && online && !dead) {
+    localPlayer.smoothTo(targetVector, 1 - Math.exp(-32 * delta));
+  }
   const now = performance.now();
   const canControl =
     active && !paused && !matchOver && !dead && !searchMode;
@@ -1408,7 +1397,7 @@ function animate(): void {
       offlineGame.setRotation(playerId, pitch, yaw);
     }
     offlineGame.update(Date.now(), delta);
-    syncState(offlineGame.getState(), true, delta);
+    syncState(offlineGame.getState(), true);
   }
 
   if (dead && respawnAt > 0) {

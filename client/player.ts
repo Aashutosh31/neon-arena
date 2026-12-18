@@ -279,7 +279,9 @@ export class Gun {
   private motionAmount = 0;
   private motionTarget = 0;
   private motionGrounded = true;
-  private motionSprinting = false;
+  private sprintAmount = 0;
+  private sprintTarget = 0;
+  private landingDip = 0;
   private flashRemaining = 0;
   private reloadRemaining = 0;
   private reloadDuration = 0;
@@ -349,13 +351,17 @@ export class Gun {
       this.object.add(model.group);
       model.group.visible = weapon === this.current;
     }
-    this.applyTransform(1 / 60);
+    this.applyTransform(1);
   }
 
   setWeapon(weapon: WeaponId): void {
     if (weapon === this.current) {
       return;
     }
+    const previous = this.models.get(this.current);
+    if (previous) previous.flash.visible = false;
+    this.flashRemaining = 0;
+    this.recoil = 0;
     this.current = weapon;
     this.reloadRemaining = 0;
     this.reloadDuration = 0;
@@ -380,14 +386,17 @@ export class Gun {
     grounded: boolean,
     sprinting: boolean,
     crouching: boolean,
+    phase: number,
   ): void {
     const scale = crouching ? 0.55 : 1;
     this.motionTarget =
       Math.min(1.45, speed / MAX_MOVE_SPEED) *
       (sprinting ? 1.25 : 1) *
       scale;
+    if (grounded && !this.motionGrounded) this.landingDip = 0.055;
     this.motionGrounded = grounded;
-    this.motionSprinting = sprinting;
+    this.bobPhase = phase;
+    this.sprintTarget = sprinting && !this.aiming && this.recoil < 0.08 ? 1 : 0;
     this.swayTargetX = Math.min(
       0.035,
       Math.max(-0.035, -lookX * 0.00042),
@@ -457,10 +466,8 @@ export class Gun {
     this.swayY = THREE.MathUtils.damp(this.swayY, this.swayTargetY, 11, delta);
     this.swayTargetX = 0;
     this.swayTargetY = 0;
-    const bobRate = this.motionSprinting ? 12.5 : 8.5;
-    if (this.motionAmount > 0.02 && this.motionGrounded) {
-      this.bobPhase += delta * bobRate;
-    }
+    this.sprintAmount = THREE.MathUtils.damp(this.sprintAmount, this.sprintTarget, 13, delta);
+    this.landingDip *= Math.exp(-12 * delta);
     if (this.flashRemaining > 0) {
       this.flashRemaining -= delta;
       if (this.flashRemaining <= 0 && model) {
@@ -479,6 +486,7 @@ export class Gun {
           continue;
         }
         part.amount = THREE.MathUtils.damp(part.amount, 0, 30, delta);
+        if (part.amount < 0.001) part.amount = 0;
         part.object.position
           .copy(part.restPosition)
           .addScaledVector(part.positionKick, part.amount);
@@ -515,23 +523,25 @@ export class Gun {
     const switchDip = this.switchRemaining * 0.9;
 
     const swayScale = this.aiming ? 0.28 : 1;
-    const groundedScale = this.motionGrounded ? 1 : 0.35;
+    const groundedScale = this.motionGrounded ? swayScale : 0.2;
     const bobX =
       Math.cos(this.bobPhase) * 0.012 * this.motionAmount * groundedScale;
     const bobY =
       Math.sin(this.bobPhase * 2) * 0.011 * this.motionAmount * groundedScale;
 
-    const blend = 1 - Math.exp(-(this.aiming ? 17 : 12) * delta);
+    const blend = 1 - Math.exp(-(this.aiming ? 20 : 15) * delta);
+    // Include motion in the target so sway doesn't accumulate at high FPS.
     this.object.position.x = THREE.MathUtils.lerp(
       this.object.position.x,
-      targetX,
+      targetX + this.swayX * swayScale + bobX - reloadDip * 0.35,
       blend,
-    ) + this.swayX * swayScale + bobX;
+    );
     this.object.position.y = THREE.MathUtils.lerp(
       this.object.position.y,
-      target.y - reloadDip - switchDip,
+      target.y - reloadDip - switchDip - this.landingDip - this.sprintAmount * 0.04
+        + this.swayY * swayScale + bobY,
       blend,
-    ) + this.swayY * swayScale + bobY;
+    );
     this.object.position.z = THREE.MathUtils.lerp(
       this.object.position.z,
       targetZ + this.recoil * 0.15,
@@ -539,11 +549,11 @@ export class Gun {
     );
 
     this.euler.set(
-      this.recoil * 0.21 - reloadDip * 0.8 + this.swayY * 0.9,
-      (this.aiming ? 0 : -0.1) + this.swayX * 0.9,
+      this.recoil * 0.18 - reloadDip * 0.8 + this.swayY * swayScale - this.sprintAmount * 0.11,
+      (this.aiming ? 0 : -0.1) + this.swayX * swayScale + this.sprintAmount * 0.19,
       (this.aiming ? 0 : -0.045) -
         this.recoil * 0.025 -
-        this.swayX * 1.2,
+        this.swayX * swayScale - reloadDip * 2.6 - this.sprintAmount * 0.16,
     );
     this.object.quaternion.setFromEuler(this.euler);
   }
@@ -847,11 +857,14 @@ export class Gun {
       magazine.rotation.x = -0.16;
       addBox(0.078, 0.03, 0.145, 0, -0.32, -0.155, accentMaterial);
 
-      addBox(0.055, 0.075, 0.13, 0, 0.15, -0.06, this.darkMaterial);
-      addBox(0.05, 0.03, 0.032, 0, 0.11, -0.01, this.darkMaterial);
-      addBox(0.05, 0.03, 0.032, 0, 0.11, -0.12, this.darkMaterial);
-      addLens(0.021, 0, 0.15, -0.128, true);
-      addLens(0.018, 0, 0.15, 0.007, false);
+      // Open reflex sight: keep the target visible through the housing.
+      addBox(0.078, 0.022, 0.12, 0, 0.111, -0.06, this.darkMaterial);
+      addBox(0.078, 0.009, 0.05, 0, 0.187, -0.06, this.metalMaterial);
+      for (const side of [-1, 1]) {
+        addBox(0.009, 0.065, 0.05, side * 0.034, 0.153, -0.06, this.darkMaterial);
+        addBox(0.009, 0.005, 0.008, side * 0.034, 0.152, -0.033, accentMaterial);
+      }
+      addLens(0.0022, 0, 0.152, -0.057, false);
 
       addBox(0.012, 0.045, 0.018, 0, 0.11, 0.05, this.darkMaterial);
       addBox(
@@ -1208,7 +1221,7 @@ export class Gun {
         : weapon === "dmr"
           ? new THREE.Vector3(0, -0.212, -0.36)
           : weapon === "rifle" || weapon === "smg"
-            ? new THREE.Vector3(0, -0.152, -0.4)
+            ? new THREE.Vector3(0, -0.152 * this.object.scale.y, -0.4)
             : weapon === "pistol"
               ? new THREE.Vector3(0, -0.121, -0.4)
               : weapon === "revolver"
