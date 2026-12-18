@@ -18,7 +18,6 @@ import {
   MAX_HEALTH,
   MAX_MATCH_PLAYERS,
   MAX_MEDKITS,
-  MAX_MOVE_SPEED,
   MAX_NAME_LENGTH,
   MEDKIT_HEAL,
   PICKUP_RADIUS,
@@ -60,6 +59,7 @@ import type {
 import {
   WEAPONS,
   isWeaponId,
+  shotSpread,
   type WeaponSpec,
 } from "./weapons";
 
@@ -610,16 +610,13 @@ export class GameSimulation {
     this.events.onShot?.(player.id, origin, normalized, player.weapon);
 
     const horizontalSpeed = Math.hypot(player.velocity.x, player.velocity.z);
-    const movementSpread =
-      1 + Math.min(horizontalSpeed / MAX_MOVE_SPEED, 1.5) * 0.62;
-    const airSpread = player.grounded ? 1 : 1.85;
-    const stanceSpread = player.height < PLAYER_HEIGHT - 0.01 ? 0.72 : 1;
-    const spread =
-      spec.spreadRad *
-      (player.input.ads ? spec.adsSpreadMultiplier : 1) *
-      movementSpread *
-      airSpread *
-      stanceSpread;
+    const spread = shotSpread(
+      spec,
+      player.input.ads,
+      horizontalSpeed,
+      player.grounded,
+      player.height < PLAYER_HEIGHT - 0.01,
+    );
     const damageByTarget = new Map<string, { damage: number; headshot: boolean }>();
 
     for (let pellet = 0; pellet < spec.pellets; pellet += 1) {

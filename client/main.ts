@@ -27,7 +27,7 @@ import type {
   ServerToClientEvents,
   WeaponId,
 } from "../shared/types";
-import { WEAPONS, nextWeapon } from "../shared/weapons";
+import { WEAPONS, nextWeapon, shotSpread } from "../shared/weapons";
 import { GameAudio } from "./audio";
 import { CombatEffects } from "./effects";
 import { GrenadeManager } from "./grenades";
@@ -111,6 +111,7 @@ let lastStepX = 0;
 let lastStepZ = 0;
 let wasGrounded = true;
 let lastInputSentAt = 0;
+let lastSentAds = false;
 let inputSequence = 0;
 let lastPingAt = 0;
 let rtt: number | null = null;
@@ -953,14 +954,14 @@ function attemptShoot(): void {
   }
   lastBurstAt = nowMs;
 
-  const recoilScale = input.isAiming() ? 0.66 : 1;
+  const shortRange = recoilSpec.category === "short";
+  const recoilScale = input.isAiming() ? (shortRange ? 0.5 : 0.66) : 1;
   const rise = 1 + Math.min(burstShots, 14) * (recoilSpec.recoilRise - 1);
   const recoilKick =
     recoilSpec.recoil *
     0.012 *
     recoilScale *
-    rise *
-    (0.9 + Math.random() * 0.2);
+    rise;
   recoilPitch += recoilKick;
 
   const pattern = recoilSpec.recoilPattern;
@@ -968,7 +969,7 @@ function attemptShoot(): void {
     burstShots === 0
       ? 0
       : pattern[(burstShots - 1) % pattern.length] ?? 0;
-  recoilYaw += recoilKick * (patternValue + (Math.random() - 0.5) * 0.24);
+  recoilYaw += recoilKick * patternValue * (shortRange ? 0.65 : 1);
 
   gun.fire(rise);
   audio.playShoot(local.weapon);
@@ -1023,6 +1024,7 @@ function sendInput(now: number): void {
     delta: elapsed,
   };
   inputSequence += 1;
+  lastSentAds = payload.ads;
   lastInputSentAt = now;
   socket.emit("player_input", payload);
 }
@@ -1176,22 +1178,13 @@ function updateCamera(delta: number): void {
   const crouching = local?.crouching === true || input.isCrouching();
   const sprinting = movingInput && input.isSprinting() && input.isMovingForward() && !aiming && !crouching;
 
-  const spreadSpec = WEAPONS[lastWeapon];
-  const stanceSpread = crouching ? 0.72 : 1;
-  const airSpread = local?.grounded === false ? 1.85 : 1;
-  const movementSpread = movingInput
-    ? sprinting
-      ? 1.86
-      : crouching
-        ? 1.29
-        : 1.62
-    : 1;
-  const spreadRad =
-    spreadSpec.spreadRad *
-    (aiming ? spreadSpec.adsSpreadMultiplier : 1) *
-    stanceSpread *
-    airSpread *
-    movementSpread;
+  const spreadRad = shotSpread(
+    WEAPONS[lastWeapon],
+    aiming,
+    movementSpeed,
+    local?.grounded !== false,
+    crouching,
+  );
   const pixelsPerRadian =
     window.innerHeight * 0.5 /
     Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
@@ -1340,10 +1333,23 @@ function animate(): void {
 
     handleInputActions();
 
-    if (online && socket?.connected) {
-      if (now - lastInputSentAt >= 1000 / NETWORK_TICK_RATE) {
-        sendInput(now);
-      }
+    // Apply sight changes before firing, including a simultaneous aim + shot.
+    if (offlineGame) {
+      offlineGame.setInput(playerId, {
+        forward: input.isMovingForward(),
+        backward: input.isMovingBackward(),
+        left: input.isMovingLeft(),
+        right: input.isMovingRight(),
+        jump: input.isJumping(),
+        yaw,
+        ads: input.isAiming(),
+        sprint: input.isSprinting(),
+        crouch: input.isCrouching(),
+      });
+      offlineGame.setRotation(playerId, pitch, yaw);
+    } else if (online && (lastSentAds !== input.isAiming() ||
+        now - lastInputSentAt >= 1000 / NETWORK_TICK_RATE)) {
+      sendInput(now);
     }
 
     const shooting = input.isShooting();
@@ -1377,25 +1383,6 @@ function animate(): void {
   }
 
   if (offlineGame && active && !paused) {
-    if (canControl) {
-      offlineGame.setInput(
-        playerId,
-        {
-          forward: input.isMovingForward(),
-          backward: input.isMovingBackward(),
-          left: input.isMovingLeft(),
-          right: input.isMovingRight(),
-          jump: input.isJumping(),
-          yaw,
-          ads: input.isAiming(),
-          sprint: input.isSprinting(),
-          crouch: input.isCrouching(),
-        },
-        0,
-        Date.now(),
-      );
-      offlineGame.setRotation(playerId, pitch, yaw);
-    }
     offlineGame.update(Date.now(), delta);
     syncState(offlineGame.getState(), true);
   }

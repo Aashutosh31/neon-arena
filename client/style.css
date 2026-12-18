@@ -553,6 +553,10 @@ body.playing #hud {
   transform: translate(-50%, -50%) scale(0.64);
 }
 
+#crosshair.ads i {
+  transform: scale(2.25);
+}
+
 #crosshair.hidden {
   display: block !important;
   opacity: 0;

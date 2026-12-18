@@ -748,7 +748,8 @@ export class Gun {
           addBox(0.009, 0.065, 0.05, side * 0.034, 0.153, -0.06, this.darkMaterial);
           addBox(0.009, 0.005, 0.008, side * 0.034, 0.152, -0.033, accentMaterial);
         }
-        addLens(0.0022, 0, 0.152, -0.057, false);
+        // The HUD supplies the SMG dot; a second dot on the model drifts with recoil.
+        if (!compactAuto) addLens(0.0022, 0, 0.152, -0.057, false);
       }
 
       addBox(

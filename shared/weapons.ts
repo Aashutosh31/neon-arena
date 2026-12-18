@@ -1,3 +1,4 @@
+import { MAX_MOVE_SPEED } from "./constants";
 import type { WeaponId } from "./types";
 
 export type WeaponCategory =
@@ -70,14 +71,14 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
     reserve: 180,
     reloadTimeMs: 1450,
     pellets: 1,
-    spreadRad: 0.012,
-    adsSpreadMultiplier: 0.38,
+    spreadRad: 0.005,
+    adsSpreadMultiplier: 0.3,
     range: 72,
     falloffStart: 21,
     minDamageMultiplier: 0.36,
     automatic: true,
     adsFov: 65,
-    recoil: 0.28,
+    recoil: 0.22,
     recoilPattern: [0.12, -0.23, 0.31, -0.36, 0.26, -0.18],
     recoilRise: 1.018,
     accent: 0x64ffd4,
@@ -96,14 +97,14 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
     reserve: 160,
     reloadTimeMs: 1850,
     pellets: 1,
-    spreadRad: 0.015,
-    adsSpreadMultiplier: 0.46,
+    spreadRad: 0.0065,
+    adsSpreadMultiplier: 0.34,
     range: 65,
     falloffStart: 18,
     minDamageMultiplier: 0.32,
     automatic: true,
     adsFov: 62,
-    recoil: 0.42,
+    recoil: 0.32,
     recoilPattern: [-0.2, 0.42, 0.26, -0.47, -0.3, 0.22],
     recoilRise: 1.025,
     accent: 0xffb357,
@@ -122,7 +123,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
     reserve: 150,
     reloadTimeMs: 2350,
     pellets: 1,
-    spreadRad: 0.011,
+    spreadRad: 0.0085,
     adsSpreadMultiplier: 0.27,
     range: 150,
     falloffStart: 62,
@@ -153,7 +154,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
     reserve: 150,
     reloadTimeMs: 2200,
     pellets: 1,
-    spreadRad: 0.0095,
+    spreadRad: 0.007,
     adsSpreadMultiplier: 0.36,
     range: 108,
     falloffStart: 38,
@@ -273,7 +274,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
     reserve: 225,
     reloadTimeMs: 3800,
     pellets: 1,
-    spreadRad: 0.018,
+    spreadRad: 0.014,
     adsSpreadMultiplier: 0.48,
     range: 120,
     falloffStart: 45,
@@ -292,6 +293,27 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
     hudColor: "#c084fc",
   },
 };
+
+/** Shared by authoritative hits and the HUD's estimate of the shot cone. */
+export function shotSpread(
+  spec: WeaponSpec,
+  aiming: boolean,
+  speed: number,
+  grounded: boolean,
+  crouching: boolean,
+): number {
+  const movement = Math.min(speed / MAX_MOVE_SPEED, 1.5);
+  const penalty = spec.category === "short" ? 0.28 : 0.62;
+  let spread = spec.spreadRad * (1 + movement * penalty);
+  if (aiming) {
+    spread *= spec.adsSpreadMultiplier;
+    // A settled sight follows the reticle. Pellets still form a cone.
+    if (grounded && spec.pellets === 1) {
+      spread *= Math.min(1, Math.max(0, (speed - 0.25) / (MAX_MOVE_SPEED - 0.25)));
+    }
+  }
+  return spread * (grounded ? 1 : 1.85) * (crouching ? 0.72 : 1);
+}
 
 export const WEAPON_ORDER: readonly WeaponId[] = [
   "ak47",
