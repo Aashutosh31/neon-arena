@@ -306,7 +306,7 @@ function emptyPlayer(
     grenades: START_GRENADES,
     kills: 0,
     deaths: 0,
-    weapon: "rifle",
+    weapon: "ak47",
     weapons: createAmmo(),
     velocity: { x: 0, y: 0, z: 0 },
     grounded: true,
@@ -996,7 +996,7 @@ export class GameSimulation {
     player.medkits = START_MEDKITS;
     player.grenades = START_GRENADES;
     player.weapons = createAmmo();
-    player.weapon = "rifle";
+    player.weapon = "ak47";
     player.reloadEndsAt = 0;
     player.deadUntil = null;
     player.input = { ...EMPTY_INPUT, yaw: spawn.yaw };
@@ -1039,7 +1039,7 @@ export class GameSimulation {
       player.medkits = START_MEDKITS;
       player.grenades = START_GRENADES;
       player.weapons = createAmmo();
-      player.weapon = "rifle";
+      player.weapon = "ak47";
       player.reloadEndsAt = 0;
       player.deadUntil = null;
       const spawn = this.pickSpawn(player.team);

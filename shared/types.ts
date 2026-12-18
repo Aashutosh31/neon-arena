@@ -9,14 +9,14 @@ export type GameMode = "tdm" | "ffa";
 export type TeamId = "alpha" | "bravo" | "ffa";
 export type PickupKind = "medkit" | "armor" | "grenade";
 export type WeaponId =
-  | "rifle"
-  | "smg"
+  | "mp5"
+  | "mp40"
+  | "ak47"
+  | "groza"
   | "shotgun"
   | "sniper"
   | "dmr"
-  | "lmg"
-  | "pistol"
-  | "revolver";
+  | "lmg";
 
 /** Battlefield mutators. Offline custom matches may import these as a mod. */
 export interface GameRules {

@@ -96,7 +96,7 @@ let roomRequest: RoomAction | null = null;
 let currentState: GameStatePayload | null = null;
 let yaw = 0;
 let pitch = 0;
-let lastWeapon: WeaponId = "rifle";
+let lastWeapon: WeaponId = "ak47";
 let scopeIndex = 0;
 let lastShotAt = 0;
 let triggerWasDown = false;
@@ -297,7 +297,7 @@ function startOffline(nextMode: GameMode): void {
   currentState = null;
   resetFireState();
   triggerWasDown = false;
-  lastWeapon = "rifle";
+  lastWeapon = "ak47";
 
   offlineGame = new GameSimulation(mode, rules, createOfflineEvents());
   const spawn = offlineGame.addPlayer(
@@ -1113,7 +1113,7 @@ function resetSession(): void {
   frameMs = 0;
   arenaFeedbackUntil = 0;
   arenaFeedback.textContent = "";
-  lastWeapon = "rifle";
+  lastWeapon = "ak47";
   hasLockedOnce = false;
 
   if (document.pointerLockElement) {
@@ -1501,7 +1501,7 @@ orientationFullscreenButton?.addEventListener("click", () => {
   void enterImmersiveMode();
 });
 localPlayer.reset({ x: 0, y: 0, z: 10 });
-resetScopeIndex("rifle");
+resetScopeIndex("ak47");
 hud.showMenu();
 hud.setConnection("LOCAL");
 hud.setPing("--");

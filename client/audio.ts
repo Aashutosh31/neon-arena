@@ -101,7 +101,7 @@ function synthGunshot(tone: GunshotTone): Float32Array {
   return samples;
 }
 
-const SHOT_TONES: Record<Exclude<WeaponId, "sniper">, GunshotTone> = {
+const BASE_TONES = {
   smg: {
     duration: 0.1,
     bodyFrequency: 195,
@@ -182,38 +182,14 @@ const SHOT_TONES: Record<Exclude<WeaponId, "sniper">, GunshotTone> = {
     tailLevel: 0.2,
     seed: 0x4e6a8c9d,
   },
-  pistol: {
-    duration: 0.13,
-    bodyFrequency: 185,
-    bodyDrop: 95,
-    bodyDecay: 27,
-    bodyLevel: 0.54,
-    crackFrequency: 2250,
-    crackDrop: 1450,
-    crackDecay: 48,
-    crackLevel: 0.66,
-    noiseDecay: 33,
-    noiseLevel: 0.5,
-    tailFrequency: 135,
-    tailLevel: 0.06,
-    seed: 0x5a7b9c1d,
-  },
-  revolver: {
-    duration: 0.25,
-    bodyFrequency: 108,
-    bodyDrop: 56,
-    bodyDecay: 14,
-    bodyLevel: 0.92,
-    crackFrequency: 1950,
-    crackDrop: 1250,
-    crackDecay: 31,
-    crackLevel: 0.6,
-    noiseDecay: 18,
-    noiseLevel: 0.58,
-    tailFrequency: 75,
-    tailLevel: 0.2,
-    seed: 0x6b8c1d2e,
-  },
+};
+
+const SHOT_TONES: Record<Exclude<WeaponId, "sniper">, GunshotTone> = {
+  ...BASE_TONES,
+  mp5: { ...BASE_TONES.smg, bodyFrequency: 225, crackFrequency: 2460, noiseDecay: 56, seed: 505 },
+  mp40: { ...BASE_TONES.smg, duration: 0.14, bodyFrequency: 148, bodyLevel: 0.58, crackFrequency: 1660, seed: 404 },
+  ak47: { ...BASE_TONES.rifle, duration: 0.22, bodyFrequency: 102, bodyLevel: 0.82, tailLevel: 0.18, seed: 4747 },
+  groza: { ...BASE_TONES.rifle, duration: 0.13, bodyFrequency: 154, crackFrequency: 2040, noiseDecay: 34, seed: 914 },
 };
 
 function synthSniperShot(): Float32Array {
@@ -385,14 +361,14 @@ function createAudio(url: string, volume: number): HTMLAudioElement {
 }
 
 const SHOT_VOLUME: Record<WeaponId, number> = {
-  rifle: 0.46,
-  smg: 0.34,
+  mp5: 0.33,
+  mp40: 0.36,
+  ak47: 0.43,
+  groza: 0.38,
   shotgun: 0.56,
   sniper: 0.6,
   dmr: 0.48,
   lmg: 0.45,
-  pistol: 0.38,
-  revolver: 0.52,
 };
 
 export class GameAudio {

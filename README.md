@@ -37,6 +37,8 @@ Private rooms and public matches are hosted in memory. No account is needed. A d
 | Left click / right click | Fire / hold to aim |
 | V or mouse wheel while aiming | Cycle supported optics |
 | R / Q or 1–8 | Reload / switch weapons |
+| 1 / 2 / 3 / 4 / 5 | AK-47 / M14 / MP5 / MP40 / Groza |
+| 6 / 7 / 8 | MK-8 / LR-90 / BR-12 |
 | G / H | Grenade / medkit |
 | Esc | Release mouse and pause |
 

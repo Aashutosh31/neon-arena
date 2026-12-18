@@ -99,17 +99,21 @@ function addBox(
 function addArm(
   parent: THREE.Object3D,
   material: THREE.Material,
-  x: number,
-  forward: number,
-  inward: number,
+  side: number,
 ): void {
-  const arm = new THREE.Group();
-  arm.position.set(x, 1.4, 0);
-  arm.rotation.set(forward, 0, inward);
-  addBox(arm, material, 0.16, 0.32, 0.18, 0, -0.17, 0);
-  addBox(arm, SUIT_MATERIAL, 0.14, 0.28, 0.16, 0, -0.45, 0);
-  addBox(arm, SUIT_MATERIAL, 0.15, 0.14, 0.16, 0, -0.64, -0.01);
-  parent.add(arm);
+  const shoulder = new THREE.Vector3(side * 0.34, 1.4, 0);
+  const elbow = new THREE.Vector3(side * 0.36, 1.075, -0.15);
+  const hand = side < 0
+    ? new THREE.Vector3(0.105, 1.21, -0.56)
+    : new THREE.Vector3(0.235, 1.18, -0.275);
+  for (const [start, end] of [[shoulder, elbow], [elbow, hand]]) {
+    const axis = end.clone().sub(start);
+    const limb = addBox(parent, SUIT_MATERIAL, 0.15, axis.length(), 0.16, 0, 0, 0);
+    limb.position.lerpVectors(start, end, 0.5);
+    limb.quaternion.setFromUnitVectors(WORLD_UP, axis.normalize());
+  }
+  addBox(parent, material, 0.17, 0.12, 0.18, elbow.x, elbow.y, elbow.z);
+  addBox(parent, RIFLE_MATERIAL, 0.145, 0.13, 0.15, hand.x, hand.y, hand.z);
 }
 
 function buildLegGeometry(): THREE.BufferGeometry {
@@ -118,6 +122,8 @@ function buildLegGeometry(): THREE.BufferGeometry {
   addBox(leg, SUIT_MATERIAL, 0.17, 0.32, 0.2, 0, -0.52, 0.01);
   addBox(leg, SUIT_MATERIAL, 0.22, 0.14, 0.31, 0, -0.73, -0.045);
   addBox(leg, SUIT_MATERIAL, 0.18, 0.13, 0.075, 0, -0.37, -0.105);
+  addBox(leg, SUIT_MATERIAL, 0.225, 0.065, 0.31, 0, -0.823, -0.045);
+  addBox(leg, SUIT_MATERIAL, 0.224, 0.052, 0.25, 0, -0.225, 0);
   mergeStaticMeshes(leg);
   return (leg.children[0] as THREE.Mesh).geometry;
 }
@@ -289,16 +295,27 @@ export class RemoteManager {
     }
   }
 
-  private spawn(state: PlayerState): RemotePlayer {
+  // Clones share the merged geometry and materials, even across rematches.
+  private readonly operators = new Map<TeamId, THREE.Group>();
+
+  private buildOperator(team: TeamId): THREE.Group {
     const group = new THREE.Group();
-    const material = TEAM_MATERIALS[state.team];
+    const material = TEAM_MATERIALS[team];
 
     addBox(group, material, 0.48, 0.22, 0.3, 0, 0.86, 0);
     addBox(group, SUIT_MATERIAL, 0.52, 0.24, 0.31, 0, 1.05, 0);
-    addBox(group, material, 0.66, 0.42, 0.34, 0, 1.29, 0);
+    addBox(group, material, 0.57, 0.42, 0.34, 0, 1.29, 0);
+    addBox(group, RIFLE_MATERIAL, 0.35, 0.26, 0.08, 0, 1.31, -0.178);
+    for (const side of [-1, 1]) {
+      addBox(group, SUIT_MATERIAL, 0.125, 0.17, 0.105, side * 0.078, 1.12, -0.19);
+      addBox(group, material, 0.115, 0.026, 0.012, side * 0.078, 1.16, -0.245);
+      addBox(group, RIFLE_MATERIAL, 0.11, 0.15, 0.19, side * 0.264, 0.91, 0);
+      addBox(group, material, 0.064, 0.32, 0.03, side * 0.15, 1.24, 0.32);
+    }
+    addBox(group, VISOR_MATERIAL, 0.16, 0.025, 0.025, 0, 1.34, 0.32);
     addBox(group, SUIT_MATERIAL, 0.08, 0.36, 0.05, -0.2, 1.29, -0.18);
     addBox(group, SUIT_MATERIAL, 0.08, 0.36, 0.05, 0.2, 1.29, -0.18);
-    addBox(group, VISOR_MATERIAL, 0.16, 0.055, 0.035, 0, 1.36, -0.2);
+    addBox(group, VISOR_MATERIAL, 0.16, 0.034, 0.035, 0, 1.39, -0.22);
     addBox(group, SUIT_MATERIAL, 0.42, 0.4, 0.16, 0, 1.24, 0.24);
     addBox(group, material, 0.2, 0.18, 0.3, -0.35, 1.42, 0);
     addBox(group, material, 0.2, 0.18, 0.3, 0.35, 1.42, 0);
@@ -315,14 +332,20 @@ export class RemoteManager {
     helmet.position.y = 1.68;
     group.add(helmet);
 
-    addBox(group, VISOR_MATERIAL, 0.27, 0.09, 0.055, 0, 1.68, -0.16);
-    addBox(group, SUIT_MATERIAL, 0.18, 0.08, 0.07, 0, 1.59, -0.15);
+    addBox(group, RIFLE_MATERIAL, 0.31, 0.107, 0.072, 0, 1.685, -0.177);
+    addBox(group, VISOR_MATERIAL, 0.265, 0.048, 0.02, 0, 1.685, -0.211);
+    addBox(group, SUIT_MATERIAL, 0.18, 0.097, 0.09, 0, 1.59, -0.15);
+    for (const side of [-1, 1]) {
+      addBox(group, RIFLE_MATERIAL, 0.065, 0.145, 0.128, side * 0.182, 1.665, 0);
+      addBox(group, material, 0.035, 0.08, 0.056, side * 0.071, 1.59, -0.18).rotation.z = side * 0.32;
+    }
 
-    addArm(group, material, -0.34, 0.82, 0.42);
-    addArm(group, material, 0.34, 0.78, -0.05);
+    addArm(group, material, -1);
+    addArm(group, material, 1);
 
     const weapon = new THREE.Group();
-    weapon.position.set(0.22, 1.0, -0.37);
+    weapon.position.set(0.19, 1.33, -0.37);
+    weapon.scale.setScalar(0.81);
     addBox(weapon, RIFLE_MATERIAL, 0.13, 0.14, 0.62, 0, -0.02, -0.18);
     addBox(weapon, RIFLE_MATERIAL, 0.055, 0.055, 0.38, 0, 0.01, -0.66);
     addBox(weapon, RIFLE_MATERIAL, 0.045, 0.045, 0.3, 0, 0.015, -0.9);
@@ -335,9 +358,6 @@ export class RemoteManager {
     addBox(weapon, RIFLE_MATERIAL, 0.055, 0.07, 0.14, 0, 0.115, -0.2);
     addBox(weapon, VISOR_MATERIAL, 0.036, 0.036, 0.01, 0, 0.115, -0.272);
     group.add(weapon);
-
-    addBox(group, SUIT_MATERIAL, 0.15, 0.14, 0.16, 0.29, 0.94, -0.34);
-    addBox(group, SUIT_MATERIAL, 0.15, 0.14, 0.16, -0.08, 0.98, -0.48);
 
     const ring = new THREE.Mesh(
       RING_GEOMETRY,
@@ -355,6 +375,12 @@ export class RemoteManager {
     group.add(ring);
     group.scale.setScalar(1.04);
     mergeStaticMeshes(group);
+    this.operators.set(team, group);
+    return group;
+  }
+
+  private spawn(state: PlayerState): RemotePlayer {
+    const group = (this.operators.get(state.team) ?? this.buildOperator(state.team)).clone();
     const legs: [THREE.Mesh, THREE.Mesh] = [
       new THREE.Mesh(LEG_GEOMETRY, SUIT_MATERIAL),
       new THREE.Mesh(LEG_GEOMETRY, SUIT_MATERIAL),

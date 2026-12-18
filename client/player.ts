@@ -268,7 +268,7 @@ export class Gun {
   readonly object = new THREE.Group();
 
   private readonly models = new Map<WeaponId, GunModel>();
-  private current: WeaponId = "rifle";
+  private current: WeaponId = "ak47";
   private aiming = false;
   private recoil = 0;
   private swayX = 0;
@@ -561,6 +561,8 @@ export class Gun {
   private buildModel(weapon: WeaponId): GunModel {
     const spec = WEAPONS[weapon];
     const group = new THREE.Group();
+    const compactAuto = weapon === "mp5" || weapon === "mp40";
+    const assaultRifle = weapon === "ak47" || weapon === "groza";
     const accentMaterial = new THREE.MeshStandardMaterial({
       color: spec.accent,
       emissive: spec.accent,
@@ -669,218 +671,100 @@ export class Gun {
     let supportY = -0.12;
     let supportZ = -0.4;
 
-    if (weapon === "pistol") {
-      flashZ = -0.42;
-      supportY = -0.2;
-      supportZ = -0.02;
-      addBox(0.1, 0.13, 0.36, 0, 0, -0.14, this.darkMaterial);
-      addBox(0.062, 0.032, 0.24, 0, -0.058, -0.16, this.metalMaterial);
-      const slide = addBox(
-        0.112,
-        0.078,
-        0.34,
-        0,
-        0.074,
-        -0.15,
-        this.metalMaterial,
-      );
-      addPart(slide, new THREE.Vector3(0, 0, 0.06));
-      for (const side of [-1, 1]) {
-        addBox(
-          0.008,
-          0.018,
-          0.24,
-          side * 0.057,
-          0.076,
-          -0.16,
-          accentMaterial,
-        );
-      }
-      addCylinder(0.016, 0.1, 0, 0.062, -0.33, this.metalMaterial);
-      addCylinder(0.024, 0.04, 0, 0.062, -0.385, this.darkMaterial);
-      addBox(0.014, 0.022, 0.018, 0, 0.122, -0.285, accentMaterial);
-      addBox(0.05, 0.02, 0.022, 0, 0.12, -0.02, this.darkMaterial);
-      const grip = addBox(
-        0.088,
-        0.22,
-        0.13,
-        0,
-        -0.155,
-        0.02,
-        this.gripMaterial,
-      );
-      grip.rotation.x = 0.3;
-      addBox(0.092, 0.05, 0.14, 0, -0.262, 0.055, this.darkMaterial);
-      addBox(0.02, 0.016, 0.1, 0, -0.095, -0.03, this.darkMaterial);
-      addBox(0.02, 0.055, 0.016, 0, -0.068, -0.075, this.darkMaterial);
-      addBox(0.014, 0.036, 0.014, 0, -0.072, -0.02, this.metalMaterial);
-      addBox(0.06, 0.014, 0.058, 0, -0.282, 0.062, accentMaterial);
-    } else if (weapon === "revolver") {
-      flashZ = -0.56;
-      supportY = -0.21;
-      supportZ = 0.02;
-      addBox(0.12, 0.13, 0.36, 0, 0, -0.12, this.darkMaterial);
-      addCylinder(0.022, 0.34, 0, 0.035, -0.34, this.metalMaterial);
-      addBox(0.05, 0.035, 0.3, 0, -0.005, -0.33, this.darkMaterial);
-      addBox(0.034, 0.018, 0.32, 0, 0.064, -0.34, this.darkMaterial);
-      addBox(0.014, 0.03, 0.02, 0, 0.082, -0.5, accentMaterial);
-      addCylinder(0.056, 0.17, 0, 0.005, -0.05, this.metalMaterial, 10);
-      addCylinder(0.06, 0.012, 0, 0.005, -0.14, accentMaterial, 10);
-      addCylinder(0.06, 0.012, 0, 0.005, 0.04, this.darkMaterial, 10);
-      addBox(0.03, 0.05, 0.16, 0.062, 0, -0.05, this.darkMaterial);
-      const grip = addBox(
-        0.088,
-        0.24,
-        0.12,
-        0,
-        -0.175,
-        0.055,
-        this.gripMaterial,
-      );
-      grip.rotation.x = 0.42;
-      addBox(0.09, 0.024, 0.1, 0, -0.29, 0.11, this.metalMaterial);
-      addBox(0.02, 0.016, 0.1, 0, -0.09, -0.01, this.darkMaterial);
-      addBox(0.02, 0.05, 0.016, 0, -0.062, -0.055, this.darkMaterial);
-      addBox(0.014, 0.036, 0.014, 0, -0.066, -0.005, this.metalMaterial);
-      const hammer = addBox(
-        0.032,
-        0.06,
-        0.035,
-        0,
-        0.065,
-        0.075,
-        this.metalMaterial,
-      );
-      hammer.rotation.x = -0.2;
-      addPart(hammer, new THREE.Vector3(), new THREE.Vector3(-0.55, 0, 0));
-    } else if (weapon === "rifle" || weapon === "smg") {
-      const smg = weapon === "smg";
-      const receiverZ = smg ? -0.1 : -0.12;
-      const receiverLength = smg ? 0.42 : 0.5;
-      const handguardZ = smg ? -0.42 : -0.52;
-      const handguardLength = smg ? 0.26 : 0.36;
-      const barrelZ = smg ? -0.6 : -0.82;
-      const barrelLength = smg ? 0.28 : 0.26;
-      const muzzleZ = smg ? -0.78 : -1.02;
-      flashZ = muzzleZ - 0.05;
-      supportY = -0.11;
-      supportZ = handguardZ - 0.02;
+    if (compactAuto || assaultRifle) {
+      const steel = this.metalMaterial;
+      const dark = this.darkMaterial;
+      const grip = compactAuto ? this.polymerMaterial : this.gripMaterial;
+      const bullpup = weapon === "groza";
+      const muzzle = weapon === "ak47" ? -1.06 : weapon === "mp40" ? -0.89 : -0.76;
+      flashZ = muzzle - 0.055;
+      supportY = -0.1;
+      supportZ = weapon === "mp40" ? -0.31 : -0.46;
+      addCylinder(0.018, -muzzle - 0.28, 0, 0.015, (muzzle - 0.28) / 2, steel);
+      addCylinder(0.03, 0.085, 0, 0.015, muzzle, dark);
+      addCylinder(0.032, 0.012, 0, 0.015, muzzle + 0.034, accentMaterial);
+      addBox(0.074, 0.2, 0.095, 0, -0.14, bullpup ? -0.12 : 0.08, grip).rotation.x = 0.24;
+      addBox(0.022, 0.02, 0.16, 0, -0.11, bullpup ? -0.2 : 0, steel);
 
-      addBox(
-        0.12,
-        0.15,
-        receiverLength,
-        0,
-        0,
-        receiverZ,
-        this.darkMaterial,
-      );
-      addBox(0.1, 0.04, 0.3, 0, 0.06, receiverZ, this.metalMaterial);
-      addRail(0.088, receiverZ - 0.02, 0.3, this.darkMaterial);
-      addBox(
-        0.105,
-        0.11,
-        handguardLength,
-        0,
-        0.005,
-        handguardZ,
-        this.darkMaterial,
-      );
-      for (const side of [-1, 1]) {
-        for (let index = 0; index < 3; index += 1) {
-          addBox(
-            0.006,
-            0.026,
-            0.055,
-            side * 0.054,
-            0.015,
-            handguardZ - handguardLength / 2 + 0.08 + index * 0.085,
-            this.polymerMaterial,
-          );
+      if (compactAuto) {
+        const folding = weapon === "mp40";
+        addCylinder(0.063, 0.52, 0, 0.016, -0.09, steel);
+        addBox(0.1, 0.084, 0.46, 0, -0.035, -0.08, dark);
+        for (const side of [-1, 1]) {
+          addCylinder(0.014, 0.31, side * 0.048, -0.014, 0.27, steel);
+          addBox(0.008, 0.012, 0.2, side * 0.062, 0.01, -0.08, accentMaterial);
+        }
+        addBox(0.115, 0.16, 0.035, 0, -0.05, 0.43, grip);
+        if (folding) {
+          addBox(0.098, 0.16, 0.103, 0, -0.086, -0.31, dark);
+          addBox(0.068, 0.28, 0.083, 0, -0.27, -0.31, steel);
+          for (let i = 0; i < 5; i++) {
+            addCylinder(0.069, 0.016, 0, 0.016, 0.055 + i * 0.023, dark);
+          }
+          addCylinder(0.033, 0.12, 0, 0.015, -0.41, dark);
+        } else {
+          addBox(0.106, 0.115, 0.286, 0, -0.008, -0.483, grip);
+          addCylinder(0.024, 0.32, 0, 0.052, -0.475, dark);
+          addBox(0.064, 0.15, 0.087, 0, -0.14, -0.197, steel);
+          addBox(0.064, 0.14, 0.087, 0, -0.271, -0.217, steel).rotation.x = 0.32;
+          for (let i = 0; i < 6; i++) {
+            addBox(0.111, 0.078, 0.012, 0, -0.021, -0.4 - i * 0.036, dark);
+          }
+        }
+      } else {
+        const furniture = new THREE.MeshStandardMaterial({
+          color: bullpup ? 0x536043 : 0x9a4925, roughness: 0.72, flatShading: true,
+        });
+        addBox(0.126, 0.146, 0.62, 0, 0, -0.042, dark);
+        addCylinder(0.055, 0.54, 0, 0.04, -0.035, steel);
+        const magZ = bullpup ? 0.12 : -0.19;
+        for (let i = 0; i < 3; i++) {
+          addBox(0.073, 0.103, 0.135, 0, -0.112 - i * 0.086,
+            magZ - i * i * 0.012, steel).rotation.x = i * 0.24;
+        }
+        if (bullpup) {
+          addBox(0.137, 0.17, 0.18, 0, 0, 0.256, furniture);
+          addBox(0.13, 0.12, 0.224, 0, 0, -0.444, furniture);
+          addBox(0.068, 0.19, 0.075, 0, -0.132, -0.45, grip);
+          addBox(0.069, 0.03, 0.41, 0, 0.168, -0.12, steel);
+          for (const z of [-0.3, 0.065]) addBox(0.066, 0.092, 0.04, 0, 0.127, z, dark);
+        } else {
+          addBox(0.112, 0.152, 0.27, 0, -0.028, 0.37, furniture).rotation.x = 0.14;
+          addBox(0.118, 0.094, 0.34, 0, -0.02, -0.52, furniture);
+          addCylinder(0.042, 0.27, 0, 0.05, -0.503, furniture);
+          addCylinder(0.021, 0.2, 0, 0.053, -0.727, steel);
+          addBox(0.044, 0.082, 0.043, 0, 0.04, -0.82, dark).rotation.x = 0.42;
+        }
+        for (const side of [-1, 1]) {
+          addBox(0.008, 0.013, 0.22, side * 0.064, 0.026, -0.064, accentMaterial);
         }
       }
-      addBox(
-        0.022,
-        0.022,
-        handguardLength * 0.85,
-        0,
-        -0.052,
-        handguardZ,
-        this.metalMaterial,
-      );
-      addCylinder(0.015, barrelLength, 0, 0.02, barrelZ, this.metalMaterial);
-      addCylinder(0.027, 0.07, 0, 0.02, muzzleZ, this.darkMaterial);
-      if (smg) {
-        addCylinder(0.033, 0.16, 0, 0.02, muzzleZ + 0.05, this.metalMaterial);
-        addCylinder(0.035, 0.014, 0, 0.02, muzzleZ + 0.13, accentMaterial);
-      } else {
-        addCylinder(0.031, 0.014, 0, 0.02, muzzleZ + 0.045, accentMaterial);
-      }
-
-      addBox(0.1, 0.13, 0.26, 0, -0.005, 0.3, this.darkMaterial);
-      addBox(0.09, 0.045, 0.18, 0, 0.068, 0.24, this.darkMaterial);
-      addBox(0.104, 0.15, 0.028, 0, -0.005, 0.44, this.gripMaterial);
-      for (const side of [-1, 1]) {
-        addBox(
-          0.006,
-          0.03,
-          0.26,
-          side * 0.051,
-          0.0,
-          receiverZ,
-          accentMaterial,
-        );
-      }
-
-      const grip = addBox(
-        0.08,
-        0.2,
-        0.11,
-        0,
-        -0.16,
-        0.08,
-        this.gripMaterial,
-      );
-      grip.rotation.x = 0.2;
-      addBox(0.02, 0.016, 0.11, 0, -0.1, -0.02, this.darkMaterial);
-      addBox(0.02, 0.05, 0.016, 0, -0.075, -0.07, this.darkMaterial);
-      addBox(0.014, 0.036, 0.014, 0, -0.078, -0.02, this.metalMaterial);
-      const magazine = addBox(
-        0.072,
-        0.24,
-        0.13,
-        0,
-        -0.2,
-        -0.17,
-        this.darkMaterial,
-      );
-      magazine.rotation.x = -0.16;
-      addBox(0.078, 0.03, 0.145, 0, -0.32, -0.155, accentMaterial);
 
       // Open reflex sight: keep the target visible through the housing.
-      addBox(0.078, 0.022, 0.12, 0, 0.111, -0.06, this.darkMaterial);
-      addBox(0.078, 0.009, 0.05, 0, 0.187, -0.06, this.metalMaterial);
-      for (const side of [-1, 1]) {
-        addBox(0.009, 0.065, 0.05, side * 0.034, 0.153, -0.06, this.darkMaterial);
-        addBox(0.009, 0.005, 0.008, side * 0.034, 0.152, -0.033, accentMaterial);
+      if (weapon !== "groza") {
+        addBox(0.078, 0.05, 0.12, 0, 0.097, -0.06, this.darkMaterial);
+        addBox(0.078, 0.009, 0.05, 0, 0.187, -0.06, this.metalMaterial);
+        for (const side of [-1, 1]) {
+          addBox(0.009, 0.065, 0.05, side * 0.034, 0.153, -0.06, this.darkMaterial);
+          addBox(0.009, 0.005, 0.008, side * 0.034, 0.152, -0.033, accentMaterial);
+        }
+        addLens(0.0022, 0, 0.152, -0.057, false);
       }
-      addLens(0.0022, 0, 0.152, -0.057, false);
 
-      addBox(0.012, 0.045, 0.018, 0, 0.11, 0.05, this.darkMaterial);
       addBox(
         0.012,
-        0.04,
+        0.08,
         0.016,
         0,
-        0.085,
-        handguardZ - handguardLength / 2 + 0.02,
+        0.065,
+        muzzle + 0.11,
         accentMaterial,
       );
       const chargingHandle = addBox(
         0.03,
         0.045,
         0.11,
-        0.078,
+        compactAuto ? -0.075 : 0.078,
         0.025,
         -0.03,
         accentMaterial,
@@ -1200,67 +1084,22 @@ export class Gun {
     group.add(flash);
 
     const basePosition =
-      weapon === "pistol"
-        ? new THREE.Vector3(0.27, -0.19, -0.46)
-        : weapon === "revolver"
-          ? new THREE.Vector3(0.26, -0.19, -0.48)
-          : weapon === "shotgun"
-            ? new THREE.Vector3(0.25, -0.2, -0.52)
-            : weapon === "lmg"
-              ? new THREE.Vector3(0.26, -0.2, -0.55)
-              : weapon === "sniper"
-                ? new THREE.Vector3(0.23, -0.18, -0.54)
-                : weapon === "smg"
-                  ? new THREE.Vector3(0.24, -0.19, -0.52)
-                  : new THREE.Vector3(0.24, -0.19, -0.54);
-    // ADS positions are tuned so the weapon's sight line sits on the screen
-    // center for every gun, not just the optic-equipped rifles.
+      weapon === "shotgun" ? new THREE.Vector3(0.25, -0.2, -0.52) :
+      weapon === "lmg" ? new THREE.Vector3(0.26, -0.2, -0.55) :
+      weapon === "sniper" ? new THREE.Vector3(0.23, -0.18, -0.54) :
+      new THREE.Vector3(0.24, -0.19, compactAuto ? -0.52 : -0.54);
     const adsPosition =
-      weapon === "sniper"
-        ? new THREE.Vector3(0, -0.212, -0.34)
-        : weapon === "dmr"
-          ? new THREE.Vector3(0, -0.212, -0.36)
-          : weapon === "rifle" || weapon === "smg"
-            ? new THREE.Vector3(0, -0.152 * this.object.scale.y, -0.4)
-            : weapon === "pistol"
-              ? new THREE.Vector3(0, -0.121, -0.4)
-              : weapon === "revolver"
-                ? new THREE.Vector3(0, -0.074, -0.44)
-                : weapon === "shotgun"
-                  ? new THREE.Vector3(0, -0.09, -0.46)
-                  : new THREE.Vector3(0, -0.112, -0.46);
+      weapon === "sniper" ? new THREE.Vector3(0, -0.212, -0.34) :
+      weapon === "dmr" ? new THREE.Vector3(0, -0.212, -0.36) :
+      weapon === "shotgun" ? new THREE.Vector3(0, -0.09, -0.46) :
+      weapon === "lmg" ? new THREE.Vector3(0, -0.112, -0.46) :
+      new THREE.Vector3(0, -0.152 * this.object.scale.y, -0.4);
     const flashScale =
-      weapon === "shotgun"
-        ? 1.5
-        : weapon === "sniper"
-          ? 1.3
-          : weapon === "lmg"
-            ? 1.18
-            : weapon === "dmr"
-              ? 1.1
-              : weapon === "revolver"
-                ? 0.78
-                : weapon === "pistol"
-                  ? 0.64
-                  : weapon === "smg"
-                    ? 0.82
-                    : 1;
+      weapon === "shotgun" ? 1.5 : weapon === "sniper" ? 1.3 :
+      weapon === "lmg" ? 1.18 : weapon === "dmr" ? 1.1 : compactAuto ? 0.82 : 1;
     const flashDuration =
-      weapon === "sniper"
-        ? 0.095
-        : weapon === "shotgun"
-          ? 0.085
-          : weapon === "revolver"
-            ? 0.075
-            : weapon === "dmr"
-              ? 0.07
-              : weapon === "lmg"
-                ? 0.06
-                : weapon === "pistol"
-                  ? 0.045
-                  : weapon === "smg"
-                    ? 0.04
-                    : 0.055;
+      weapon === "sniper" ? 0.095 : weapon === "shotgun" ? 0.085 :
+      weapon === "dmr" ? 0.07 : weapon === "lmg" ? 0.06 : compactAuto ? 0.032 : 0.055;
 
     const keep = new Set<THREE.Object3D>([flash, supportHand]);
     for (const part of parts) {
