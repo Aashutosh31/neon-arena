@@ -184,7 +184,7 @@ const SHOT_VOLUME: Record<WeaponId, number> = {
   ak47: 0.53,
   groza: 0.21,
   shotgun: 0.5,
-  sniper: 0.52,
+  sniper: 0.68,
   dmr: 0.56,
   lmg: 0.26,
 };
