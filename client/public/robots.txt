@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://neon-arena-battle.vercel.app/sitemap.xml
