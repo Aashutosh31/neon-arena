@@ -56,7 +56,7 @@ const world = createWorld(canvas, IS_TOUCH_DEVICE);
 const { scene, camera } = world;
 camera.rotation.order = "YXZ";
 
-const audio = new GameAudio();
+const audio = new GameAudio(camera);
 const effects = new CombatEffects(scene, audio, IS_TOUCH_DEVICE);
 const remotes = new RemoteManager(scene, world.staticMeshes);
 const grenades = new GrenadeManager(scene, audio);
@@ -823,7 +823,7 @@ function requestReload(): void {
   }
   gun.reload(spec.reloadTimeMs);
   announce("RELOADING");
-  audio.playReload();
+  audio.playReload(local.weapon);
   if (offlineGame) {
     offlineGame.reload(playerId, Date.now());
   } else {
@@ -917,6 +917,7 @@ function requestMedkit(): void {
 }
 
 function resetFireState(): void {
+  audio.stopReload();
   lastShotAt = 0;
   burstShots = 0;
   lastBurstAt = 0;

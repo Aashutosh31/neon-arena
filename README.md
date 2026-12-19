@@ -53,12 +53,13 @@ On Android, turn the phone sideways. Drag the left stick to move and drag the op
 
 ## Shot recordings
 
-The eight local MP3s in `client/public/audio/` are trimmed, normalized, mono excerpts from [CC0](https://creativecommons.org/publicdomain/zero/1.0/) Freesound recordings. They represent weapon classes, not necessarily the exact model:
+The local MP3s in `client/public/audio/` are trimmed, mixed, and normalized excerpts from [CC0](https://creativecommons.org/publicdomain/zero/1.0/) Freesound recordings. Automatic weapons rotate through separate recorded takes. Some recordings represent the weapon class rather than the exact model:
 
-- MP5 and MP40: 9 mm by [johanwestling](https://freesound.org/people/johanwestling/sounds/377789/) and [cedarstudios](https://freesound.org/people/cedarstudios/sounds/148839/).
+- MP5: [Franki-01234's MP5 firing blanks](https://freesound.org/people/Franki-01234/sounds/201672/) layered with [johanwestling's 9 mm range recording](https://freesound.org/people/johanwestling/sounds/377789/). MP40: 9 mm by [cedarstudios](https://freesound.org/people/cedarstudios/sounds/148839/).
 - AK-47: [dwightsabeast](https://freesound.org/people/dwightsabeast/sounds/395572/).
 - Groza and MK-8: automatic fire by [tgerginov](https://freesound.org/people/tgerginov/sounds/665095/) and [tgerginov](https://freesound.org/people/tgerginov/sounds/665098/).
 - M14, LR-90 and BR-12: [felix.blume](https://freesound.org/people/felix.blume/sounds/710084/), [qubodup](https://freesound.org/people/qubodup/sounds/855607/) and [klangfabrik](https://freesound.org/people/klangfabrik/sounds/233044/).
+- Reloads and empty click: magazine handling by [KeshaFilm](https://freesound.org/people/KeshaFilm/sounds/628693/), bolt action by [AugustSandberg](https://freesound.org/people/AugustSandberg/sounds/508747/), pump by [klangfabrik](https://freesound.org/people/klangfabrik/sounds/233044/), and P30 mechanism by [freemusicpromo](https://freesound.org/people/freemusicpromo/sounds/516036/).
 
 ## License
 

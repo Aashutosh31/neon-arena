@@ -1,5 +1,6 @@
-import type { WeaponId } from "../shared/types";
-import { WEAPON_ORDER } from "../shared/weapons";
+import type { Camera } from "three";
+import type { Vec3, WeaponId } from "../shared/types";
+import { WEAPON_ORDER, WEAPONS } from "../shared/weapons";
 
 const SAMPLE_RATE = 11025;
 
@@ -176,25 +177,39 @@ function createAudio(url: string, volume: number): HTMLAudioElement {
   return audio;
 }
 
+// Match perceived burst levels: the range recordings have very different tails.
 const SHOT_VOLUME: Record<WeaponId, number> = {
   mp5: 0.33,
-  mp40: 0.36,
-  ak47: 0.43,
-  groza: 0.38,
-  shotgun: 0.56,
-  sniper: 0.6,
-  dmr: 0.48,
-  lmg: 0.45,
+  mp40: 0.19,
+  ak47: 0.53,
+  groza: 0.21,
+  shotgun: 0.5,
+  sniper: 0.52,
+  dmr: 0.56,
+  lmg: 0.26,
 };
+
+const TAKE_COUNT: Partial<Record<WeaponId, number>> = {
+  mp5: 3, mp40: 2, ak47: 3, groza: 3, lmg: 3,
+};
+
+function takeName(weapon: WeaponId, index: number): string {
+  return index ? `${weapon}-${index + 1}` : weapon;
+}
 
 export class GameAudio {
   private readonly context = typeof AudioContext === "undefined" ? null : new AudioContext();
-  private readonly shots = new Map<WeaponId, AudioBuffer>();
-  private readonly fallback = new Map<WeaponId, HTMLAudioElement>();
+  private readonly shots = new Map<string, AudioBuffer>();
+  private readonly fallback = new Map<string, HTMLAudioElement>();
+  private readonly localTake = new Map<WeaponId, number>();
+  private readonly remoteTake = new Map<WeaponId, number>();
   private readonly hit: HTMLAudioElement;
   private readonly headshot: HTMLAudioElement;
   private readonly death: HTMLAudioElement;
-  private readonly reload: HTMLAudioElement;
+  private readonly magazine = createAudio("/audio/magazine.mp3", 0.36);
+  private readonly bolt = createAudio("/audio/bolt.mp3", 0.42);
+  private readonly pump = createAudio("/audio/pump.mp3", 0.38);
+  private reload: HTMLAudioElement | null = null;
   private readonly empty: HTMLAudioElement;
   private readonly spawn: HTMLAudioElement;
   private readonly grenadeThrow: HTMLAudioElement;
@@ -203,7 +218,7 @@ export class GameAudio {
   private readonly footstep: HTMLAudioElement;
   private readonly land: HTMLAudioElement;
 
-  constructor() {
+  constructor(private readonly listener: Camera) {
     const ctx = this.context;
     if (ctx) {
       const unlock = () => {
@@ -211,20 +226,24 @@ export class GameAudio {
       };
       document.addEventListener("pointerdown", unlock);
       document.addEventListener("keydown", unlock);
-      for (const weapon of WEAPON_ORDER) {
-        void fetch(`/audio/${weapon}.mp3`)
-          .then(response => response.arrayBuffer())
-          .then(bytes => ctx.decodeAudioData(bytes))
-          .then(buffer => this.shots.set(weapon, buffer))
-          .catch(() => {}); // Fall back to native media playback.
+      // Prioritize the first take of every weapon on slow connections.
+      for (let index = 0; index < 3; index++) {
+        for (const weapon of WEAPON_ORDER) {
+          if (index >= (TAKE_COUNT[weapon] ?? 1)) continue;
+          const take = takeName(weapon, index);
+          void fetch(`/audio/${take}.mp3`)
+            .then(response => response.arrayBuffer())
+            .then(bytes => ctx.decodeAudioData(bytes))
+            .then(buffer => this.shots.set(take, buffer))
+            .catch(() => {}); // Fall back to native media playback.
+        }
       }
     }
     this.hit = createAudio(encodeWav(synthHit()), 0.25);
     this.headshot = createAudio(encodeWav(synthHit()), 0.3);
     this.headshot.playbackRate = 1.3;
     this.death = createAudio(encodeWav(synthDeath()), 0.24);
-    this.reload = createAudio(encodeWav(synthClick(260, 0.08)), 0.2);
-    this.empty = createAudio(encodeWav(synthClick(120, 0.05)), 0.16);
+    this.empty = createAudio("/audio/empty.mp3", 0.26);
     this.spawn = createAudio(encodeWav(synthClick(640, 0.12)), 0.14);
     this.spawn.playbackRate = 0.8;
     this.grenadeThrow = createAudio(encodeWav(synthClick(210, 0.07)), 0.16);
@@ -234,11 +253,25 @@ export class GameAudio {
     this.land = createAudio(encodeWav(synthLand()), 0.3);
   }
 
-  playShoot(weapon: WeaponId, remote = false): void {
+  playShoot(weapon: WeaponId, origin?: Vec3): void {
     const ctx = this.context;
-    const buffer = this.shots.get(weapon);
-    const volume = SHOT_VOLUME[weapon] * (remote ? 0.42 : 0.85);
-    const rate = 0.98 + Math.random() * 0.04;
+    const sequence = origin ? this.remoteTake : this.localTake;
+    const index = sequence.get(weapon) ?? 0;
+    sequence.set(weapon, (index + 1) % (TAKE_COUNT[weapon] ?? 1));
+    const take = takeName(weapon, index);
+    const buffer = this.shots.get(take) ?? this.shots.get(weapon);
+    let volume = SHOT_VOLUME[weapon];
+    let pan = 0;
+    if (origin) {
+      const { position, rotation } = this.listener;
+      const dx = origin.x - position.x;
+      const dz = origin.z - position.z;
+      const distance = Math.hypot(dx, origin.y - position.y, dz);
+      volume *= 0.72 / (1 + distance / 30);
+      pan = 0.82 * (dx * Math.cos(rotation.y) - dz * Math.sin(rotation.y)) /
+        Math.max(1, distance);
+    }
+    const rate = 0.99 + Math.random() * 0.02;
     if (ctx?.state === "running" && buffer) {
       // Reuse decoded samples; rapid fire can overlap without seeking a player.
       const source = ctx.createBufferSource();
@@ -246,22 +279,25 @@ export class GameAudio {
       source.buffer = buffer;
       gain.gain.value = volume;
       source.playbackRate.value = rate;
-      source.connect(gain).connect(ctx.destination);
+      source.connect(gain);
+      if (origin && ctx.createStereoPanner) {
+        const stereo = ctx.createStereoPanner();
+        stereo.pan.value = pan;
+        gain.connect(stereo).connect(ctx.destination);
+      } else {
+        gain.connect(ctx.destination);
+      }
       source.start();
       return;
     }
-    let shot = this.fallback.get(weapon);
+    let shot = this.fallback.get(take);
     if (!shot) {
-      shot = createAudio(`/audio/${weapon}.mp3`, volume);
-      this.fallback.set(weapon, shot);
+      shot = createAudio(`/audio/${take}.mp3`, volume);
+      this.fallback.set(take, shot);
     }
     shot.volume = volume;
     shot.playbackRate = rate;
     this.play(shot);
-  }
-
-  playRemoteShoot(weapon: WeaponId): void {
-    this.playShoot(weapon, true);
   }
 
   playHit(headshot = false): void {
@@ -269,10 +305,21 @@ export class GameAudio {
   }
 
   playDeath(): void {
+    this.stopReload();
     this.play(this.death);
   }
 
-  playReload(): void {
+  stopReload(): void {
+    this.reload?.pause();
+    this.reload = null;
+  }
+
+  playReload(weapon: WeaponId): void {
+    this.stopReload();
+    this.reload = weapon === "shotgun" ? this.pump : weapon === "sniper" ? this.bolt : this.magazine;
+    if (this.reload === this.magazine) {
+      this.reload.playbackRate = Math.max(0.8, 2030 / WEAPONS[weapon].reloadTimeMs);
+    }
     this.play(this.reload);
   }
 

@@ -531,7 +531,7 @@ export class CombatEffects {
     } else {
       this.spawnTracer(this.remoteOrigin, this.remoteEnd);
     }
-    this.audio.playRemoteShoot(weapon);
+    this.audio.playShoot(weapon, origin);
   }
 
   update(delta: number): void {
