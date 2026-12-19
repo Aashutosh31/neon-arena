@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { PickupState } from "../shared/types";
 import { mergeStaticMeshes } from "./merge";
+import { fragModel } from "./frag";
 
 const MEDKIT_MATERIAL = new THREE.MeshStandardMaterial({
   color: 0xe8fff8,
@@ -25,23 +26,6 @@ const ARMOR_MATERIAL = new THREE.MeshStandardMaterial({
   roughness: 0.25,
   metalness: 0.7,
   flatShading: true,
-});
-
-const GRENADE_BODY_MATERIAL = new THREE.MeshStandardMaterial({
-  color: 0xff8a5b,
-  emissive: 0x9a3412,
-  emissiveIntensity: 1.15,
-  roughness: 0.4,
-  metalness: 0.55,
-  flatShading: true,
-});
-
-const GRENADE_CAP_MATERIAL = new THREE.MeshStandardMaterial({
-  color: 0x20303c,
-  emissive: 0x07141d,
-  emissiveIntensity: 0.5,
-  roughness: 0.35,
-  metalness: 0.75,
 });
 
 const RING_MATERIAL = new THREE.MeshBasicMaterial({
@@ -141,22 +125,9 @@ export class PickupManager {
         group.add(latch);
       }
     } else if (kind === "grenade") {
-      const body = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(0.26, 1),
-        GRENADE_BODY_MATERIAL,
-      );
-      const cap = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.1, 0.12, 8),
-        GRENADE_CAP_MATERIAL,
-      );
-      const lever = new THREE.Mesh(
-        new THREE.BoxGeometry(0.045, 0.21, 0.045),
-        GRENADE_CAP_MATERIAL,
-      );
-      cap.position.y = 0.26;
-      lever.position.set(0.14, 0.18, 0);
-      lever.rotation.z = -0.35;
-      group.add(body, cap, lever);
+      const frag = fragModel.clone();
+      frag.scale.setScalar(1.85);
+      group.add(frag);
     } else {
       const shield = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.34, 0),

@@ -57,9 +57,9 @@ const { scene, camera } = world;
 camera.rotation.order = "YXZ";
 
 const audio = new GameAudio(camera);
-const effects = new CombatEffects(scene, audio, IS_TOUCH_DEVICE);
-const remotes = new RemoteManager(scene, world.staticMeshes);
-const grenades = new GrenadeManager(scene, audio);
+const effects = new CombatEffects(scene, audio, IS_TOUCH_DEVICE, world.damage.removed);
+const remotes = new RemoteManager(scene, world.staticMeshes, world.damage.removed);
+const grenades = new GrenadeManager(scene, audio, camera, world.damage);
 const pickups = new PickupManager(scene);
 const localPlayer = new Player(new THREE.Vector3(0, 0, 10), 0x66f6ff);
 localPlayer.mesh.visible = false;
@@ -667,7 +667,9 @@ function syncState(
   mode = payload.mode;
   rules = payload.rules;
   localPlayer.setRules(rules);
+  if (wasMatchOver && !payload.matchOver) grenades.clear();
   grenades.sync(payload.grenades);
+  world.damage.sync(payload.damage);
   pickups.sync(payload.pickups);
   hud.updateMinimap(payload, playerId);
 
@@ -1313,6 +1315,7 @@ function animate(): void {
   frameLookX = 0;
   frameLookY = 0;
   effects.extraEffects = preferences.effects;
+  grenades.extraEffects = preferences.effects;
 
   if (canControl) {
     if (input.consumeQuickTurn()) {
@@ -1441,6 +1444,7 @@ function animate(): void {
   effects.update(delta);
   remotes.updateVisuals(delta);
   grenades.update(delta);
+  world.damage.update(delta);
   pickups.update(delta);
   world.render(canControl ? frameSeconds : 0);
 }

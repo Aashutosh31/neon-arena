@@ -6,6 +6,9 @@ import {
 import { MAP_OBJECTS, rayBoxDistance, rayMapHit, type MapObject } from "./map";
 import type { TeamId, Vec3 } from "./types";
 
+// Built-in arenas share one immutable broad phase; each match owns its holes.
+export type Cover = readonly MapObject[] | Set<MapObject>;
+
 export interface CombatTarget {
   id: string;
   team: TeamId;
@@ -104,8 +107,11 @@ export function nearestCoverDistance(
   origin: Vec3,
   direction: Vec3,
   maxRange: number,
-  mapObjects: readonly MapObject[] = MAP_OBJECTS,
+  mapObjects: Cover = MAP_OBJECTS,
 ): number {
+  if (mapObjects instanceof Set) {
+    return rayMapHit(origin, direction, maxRange, mapObjects)?.distance ?? maxRange;
+  }
   if (mapObjects === MAP_OBJECTS) {
     return rayMapHit(origin, direction, maxRange)?.distance ?? maxRange;
   }
@@ -122,7 +128,7 @@ export function nearestCoverDistance(
 export function hasLineOfSight(
   from: Vec3,
   to: Vec3,
-  mapObjects: readonly MapObject[] = MAP_OBJECTS,
+  mapObjects: Cover = MAP_OBJECTS,
 ): boolean {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
@@ -144,7 +150,7 @@ export function castShot(
   shooterTeam: TeamId,
   friendlyFire: boolean,
   players: Iterable<CombatTarget>,
-  mapObjects: readonly MapObject[] = MAP_OBJECTS,
+  mapObjects: Cover = MAP_OBJECTS,
 ): PlayerRayHit | null {
   const coverDistance = nearestCoverDistance(
     origin,

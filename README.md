@@ -51,12 +51,18 @@ On Android, turn the phone sideways. Drag the left stick to move and drag the op
 3. Try both solo modes, a JSON ruleset round-trip, and a public queue. In a match, check right-click aiming, weapon swap/reload, Esc, and Resume.
 4. On a real Android phone, hold the stick, drag to look with a second finger and fire with a third. Switch apps while holding a control, return, and confirm nothing moves or fires until you touch it again. For LAN testing use the host computer's LAN address and serve the game on port 4173. For devices on separate networks, use the same reachable game URL connected to the same Socket.IO server. A localhost invite only works on the host device; on LAN, enter the room code manually if clipboard access is unavailable.
 
+## Grenades and structural damage
+
+Throw with **G** or the touch grenade button. A close blast opens a breach; cracked sections can fall a moment later. Window and door headers lose support when both neighbors fall. Losing 40% of exterior supporting wall length destabilizes the playable roof. Players on it fall when it gives way. Rubble is cosmetic. Damage is per match and resets each round.
+
 ## Shot recordings
 
 The local MP3s in `client/public/audio/` are trimmed, mixed, and normalized excerpts from [CC0](https://creativecommons.org/publicdomain/zero/1.0/) Freesound recordings. Automatic weapons rotate through separate recorded takes. Some recordings represent the weapon class rather than the exact model:
 
 - MP5: [Franki-01234's MP5 firing blanks](https://freesound.org/people/Franki-01234/sounds/201672/) layered with [johanwestling's 9 mm range recording](https://freesound.org/people/johanwestling/sounds/377789/). MP40: 9 mm by [cedarstudios](https://freesound.org/people/cedarstudios/sounds/148839/).
 - AK-47: [dwightsabeast](https://freesound.org/people/dwightsabeast/sounds/395572/).
+- Grenade: [areniporgen's flashbang field recording](https://freesound.org/people/areniporgen/sounds/693421/) with a pitched low layer and echo.
+- Collapsing masonry: [iwanPlays' falling rocks and bricks](https://freesound.org/people/iwanPlays/sounds/567249/).
 - Groza and MK-8: automatic fire by [tgerginov](https://freesound.org/people/tgerginov/sounds/665095/) and [tgerginov](https://freesound.org/people/tgerginov/sounds/665098/).
 - M14: [felix.blume's rifle shot](https://freesound.org/people/felix.blume/sounds/710084/). LR-90: [qubodup's sniper recording](https://freesound.org/people/qubodup/sounds/855607/) layered with the M14 recording, pitched bass and echo. BR-12: [klangfabrik](https://freesound.org/people/klangfabrik/sounds/233044/).
 - Reloads and empty click: magazine handling by [KeshaFilm](https://freesound.org/people/KeshaFilm/sounds/628693/), bolt action by [AugustSandberg](https://freesound.org/people/AugustSandberg/sounds/508747/), pump by [klangfabrik](https://freesound.org/people/klangfabrik/sounds/233044/), and P30 mechanism by [freemusicpromo](https://freesound.org/people/freemusicpromo/sounds/516036/).

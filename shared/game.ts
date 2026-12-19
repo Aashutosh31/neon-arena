@@ -32,6 +32,7 @@ import {
 import {
   castShot,
   hasLineOfSight,
+  type Cover,
   spreadDirection,
 } from "./combat";
 import {
@@ -43,6 +44,7 @@ import {
   type MapObject,
 } from "./map";
 import { simulateMovement } from "./movement";
+import { Destruction } from "./destruction";
 import type {
   GameMode,
   GameRules,
@@ -135,6 +137,7 @@ interface SimGrenade {
   position: Vec3;
   velocity: Vec3;
   explodeAt: number;
+  simulatedUntil: number;
 }
 
 interface SimPickup {
@@ -338,7 +341,8 @@ function emptyPlayer(
 export class GameSimulation {
   readonly mode: GameMode;
   readonly rules: GameRules;
-  private readonly mapObjects: readonly MapObject[];
+  private readonly mapObjects: Cover;
+  private readonly destruction = new Destruction();
   private readonly events: GameEvents;
   private readonly players = new Map<string, SimPlayer>();
   private readonly grenades: SimGrenade[] = [];
@@ -366,7 +370,7 @@ export class GameSimulation {
     this.mode = mode;
     this.rules = sanitizeRules(rules);
     this.events = events;
-    this.mapObjects = mapObjects;
+    this.mapObjects = mapObjects === MAP_OBJECTS ? this.destruction.removed : mapObjects;
     for (const pickup of MAP_PICKUPS) {
       this.pickups.set(pickup.id, {
         id: pickup.id,
@@ -553,6 +557,7 @@ export class GameSimulation {
       position: origin,
       velocity,
       explodeAt: now + GRENADE_FUSE_MS,
+      simulatedUntil: now,
     };
     this.grenades.push(grenade);
     this.events.onGrenadeThrown?.({
@@ -688,6 +693,7 @@ export class GameSimulation {
       return;
     }
 
+    this.destruction.update(now);
     if (now >= this.endsAt) {
       this.endMatch(now);
       return;
@@ -719,6 +725,7 @@ export class GameSimulation {
       }
 
       simulateMovement(player, player.input, delta, {
+        removed: this.destruction.removed,
         speedMultiplier: this.rules.speedMultiplier,
         gravityMultiplier: this.rules.gravityMultiplier,
       });
@@ -727,12 +734,13 @@ export class GameSimulation {
       player.position.z = clamp(player.position.z, -ARENA_LIMIT, ARENA_LIMIT);
     }
 
-    this.updateGrenades(now, delta);
+    this.updateGrenades(now);
     this.updatePickups(now);
   }
 
   getState(now = Date.now()): GameStatePayload {
     return {
+      damage: this.destruction.snapshot,
       players: Array.from(this.players.values(), (player) =>
         this.toState(player, now),
       ),
@@ -756,39 +764,45 @@ export class GameSimulation {
     };
   }
 
-  private updateGrenades(now: number, delta: number): void {
+  private updateGrenades(now: number): void {
     const radius = 0.16;
-    const substeps = Math.max(1, Math.ceil(delta / 0.016));
-    const step = delta / substeps;
+    // Keep flight and fuse on the same clock. At most one fuse worth of
+    // substeps can run, even after a long pause or a dropped render frame.
+    const stepMs = 12.5;
+    const step = stepMs / 1000;
 
     for (let index = this.grenades.length - 1; index >= 0; index -= 1) {
       const grenade = this.grenades[index];
-      for (let substep = 0; substep < substeps; substep += 1) {
+      const until = Math.min(now, grenade.explodeAt);
+      while (grenade.simulatedUntil + stepMs <= until) {
+        grenade.simulatedUntil += stepMs;
         grenade.velocity.y -= 24 * step;
         const nextX = grenade.position.x + grenade.velocity.x * step;
         const nextZ = grenade.position.z + grenade.velocity.z * step;
         const nextY = grenade.position.y + grenade.velocity.y * step;
 
         if (
-          !sphereHitsMap(nextX, grenade.position.y, grenade.position.z, radius)
+          !sphereHitsMap(nextX, grenade.position.y, grenade.position.z, radius, this.destruction.removed)
         ) {
           grenade.position.x = nextX;
         } else {
           grenade.velocity.x *= -0.45;
         }
         if (
-          !sphereHitsMap(grenade.position.x, grenade.position.y, nextZ, radius)
+          !sphereHitsMap(grenade.position.x, grenade.position.y, nextZ, radius, this.destruction.removed)
         ) {
           grenade.position.z = nextZ;
         } else {
           grenade.velocity.z *= -0.45;
         }
         if (
-          !sphereHitsMap(grenade.position.x, nextY, grenade.position.z, radius)
+          !sphereHitsMap(grenade.position.x, nextY, grenade.position.z, radius, this.destruction.removed)
         ) {
           grenade.position.y = nextY;
         } else if (grenade.velocity.y < 0) {
           grenade.velocity.y *= -0.4;
+          grenade.velocity.x *= 0.72;
+          grenade.velocity.z *= 0.72;
         } else {
           grenade.velocity.y = 0;
         }
@@ -869,6 +883,10 @@ export class GameSimulation {
       if (victim.health <= 0) {
         this.killPlayer(owner, victim, false, now, null);
       }
+    }
+    // Evaluate protection against the intact wall before opening a breach.
+    if (this.mapObjects === this.destruction.removed) {
+      this.destruction.blast(grenade.position, now);
     }
   }
 
@@ -1016,6 +1034,7 @@ export class GameSimulation {
   }
 
   private resetMatch(now: number): void {
+    this.destruction.reset();
     this.generation += 1;
     this.matchOver = false;
     this.winner = null;

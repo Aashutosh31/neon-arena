@@ -92,6 +92,20 @@ test("private room capacity, readiness, bot fill, results, and rematch", { timeo
   assert.equal(noFill.mode, "tdm");
   assert.equal(noFill.players.length, 2);
   assert(noFill.players.every((player) => !player.isBot));
+  const breach = (socket: Client) => next<GameStatePayload>((resolve) => {
+    const onState = (state: GameStatePayload) => {
+      if (!state.damage?.some(id => id > 0)) return;
+      socket.off("game_state", onState);
+      resolve(state);
+    };
+    socket.on("game_state", onState);
+  });
+  const hostView = breach(host), guestView = breach(guest);
+  const position = noFill.players.find(player => player.id === host.id)!.position;
+  host.emit("player_throw_grenade", {
+    direction: { x: 7.5 - position.x, y: 0, z: 53 - position.z },
+  });
+  assert.deepEqual((await hostView).damage, (await guestView).damage);
   assert.match((await action(extra, { type: "join", code, name: "Extra" }))!, /reopen/);
 
   const results = next<RoomState>((fn) => guest.once("room_state", fn));
@@ -116,6 +130,7 @@ test("private room capacity, readiness, bot fill, results, and rematch", { timeo
   assert.match((await action(host, { type: "start" }))!, /ready/);
   assert.equal(await action(host, { type: "settings", teamSize: 3, botFill: true }), null);
   const rematch = await start();
+  assert.equal(rematch.damage, undefined);
   assert.equal(rematch.matchOver, false);
   for (const team of ["alpha", "bravo"]) {
     const players = rematch.players.filter((player) => player.team === team);

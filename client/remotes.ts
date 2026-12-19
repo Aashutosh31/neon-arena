@@ -3,7 +3,7 @@ import { CROUCH_HEIGHT, PLAYER_HEIGHT, eyeHeightForHeight } from "../shared/cons
 import { hasLineOfSight, rayPlayerDistance } from "../shared/combat";
 import type { PlayerState, TeamId } from "../shared/types";
 import { mergeStaticMeshes } from "./merge";
-import { rayMapHit } from "../shared/map";
+import { rayMapHit, type MapObject } from "../shared/map";
 
 interface RemotePlayer {
   group: THREE.Group;
@@ -145,7 +145,7 @@ export class RemoteManager {
   private readonly teams = new Map<THREE.Group, TeamId>();
   private readonly targets: THREE.Object3D[];
 
-  constructor(scene: THREE.Scene, staticTargets: THREE.Object3D[]) {
+  constructor(scene: THREE.Scene, staticTargets: THREE.Object3D[], private readonly removed = new Set<MapObject>()) {
     this.scene = scene;
     this.targets = [...staticTargets];
   }
@@ -211,7 +211,7 @@ export class RemoteManager {
     }
     if (!target || distance < 0.5) return;
     const contact = origin.clone().addScaledVector(direction, distance);
-    if (!hasLineOfSight(origin, contact)) return;
+    if (!hasLineOfSight(origin, contact, this.removed)) return;
 
     // Preserve the player's aim height, including deliberate headshots.
     const position = target.group.position;
@@ -223,7 +223,7 @@ export class RemoteManager {
     point.sub(position).add(target.targetPosition);
     const eye = new THREE.Vector3().copy(shooter.position);
     eye.y += eyeHeightForHeight(shooter.crouching ? CROUCH_HEIGHT : PLAYER_HEIGHT);
-    if (!hasLineOfSight(eye, point)) return;
+    if (!hasLineOfSight(eye, point, this.removed)) return;
     const corrected = point.sub(eye).normalize();
     // Cap the adjustment at three degrees; never snap the camera.
     if (direction.dot(corrected) >= 0.99863) direction.copy(corrected);
@@ -519,7 +519,7 @@ export class RemoteManager {
       remote.fallTime = 0;
       remote.ring.visible = false;
       const { x, y, z } = remote.targetPosition;
-      const ground = rayMapHit({ x, y: y + 0.03, z }, { x: 0, y: -1, z: 0 }, y + 0.04);
+      const ground = rayMapHit({ x, y: y + 0.03, z }, { x: 0, y: -1, z: 0 }, y + 0.04, this.removed);
       remote.landingY = ground ? y + 0.03 - ground.distance : 0;
     } else if (remote.fallTime < 0) {
       // A late join may already see a dead player in its initial snapshot.

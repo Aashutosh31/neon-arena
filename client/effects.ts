@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { nearestCoverDistance, spreadDirection } from "../shared/combat";
+import type { MapObject } from "../shared/map";
 import type { GameMode, TeamId, WeaponId } from "../shared/types";
 import { WEAPONS } from "../shared/weapons";
 import type { GameAudio } from "./audio";
@@ -200,7 +201,7 @@ export class CombatEffects {
   private sparkCursor = 0;
   private sparksDirty = false;
 
-  constructor(scene: THREE.Scene, audio: GameAudio, mobile: boolean) {
+  constructor(scene: THREE.Scene, audio: GameAudio, mobile: boolean, private readonly removed: Set<MapObject>) {
     this.audio = audio;
     this.softTexture = createSoftTexture();
     this.raycaster.far = TRACER_RANGE;
@@ -515,6 +516,7 @@ export class CombatEffects {
       this.remoteOrigin,
       this.remoteDirection,
       TRACER_RANGE,
+      this.removed,
     );
     if (cover < TRACER_RANGE - 0.01) {
       this.remoteEnd

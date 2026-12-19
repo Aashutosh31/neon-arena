@@ -35,6 +35,7 @@ function damp(
  * X, then Z, then Y. Resolving X and Z separately is what produces wall sliding.
  */
 export interface MovementModifiers {
+  removed?: ReadonlySet<MapObject>;
   speedMultiplier?: number;
   gravityMultiplier?: number;
 }
@@ -80,7 +81,7 @@ function stepMovement(
   } else if (state.height < PLAYER_HEIGHT) {
     const crouchedHeight = state.height;
     state.height = PLAYER_HEIGHT;
-    if (findOverlappingObject(state)) {
+    if (findOverlappingObject(state, modifiers.removed)) {
       state.height = crouchedHeight;
     }
   }
@@ -149,11 +150,11 @@ function stepMovement(
     dt,
   );
 
-  moveAxisX(state, state.velocity.x * dt);
-  moveAxisZ(state, state.velocity.z * dt);
+  moveAxisX(state, state.velocity.x * dt, modifiers.removed);
+  moveAxisZ(state, state.velocity.z * dt, modifiers.removed);
 
   state.grounded = false;
-  moveAxisY(state, state.velocity.y * dt);
+  moveAxisY(state, state.velocity.y * dt, modifiers.removed);
 
   if (state.position.y <= 0) {
     state.position.y = 0;
@@ -164,7 +165,7 @@ function stepMovement(
   }
 }
 
-function moveAxisX(state: MovementState, amount: number): void {
+function moveAxisX(state: MovementState, amount: number, removed?: ReadonlySet<MapObject>): void {
   if (amount === 0) {
     return;
   }
@@ -172,11 +173,11 @@ function moveAxisX(state: MovementState, amount: number): void {
   state.position.x += amount;
 
   for (let pass = 0; pass < 4; pass += 1) {
-    const hit = findOverlappingObject(state);
+    const hit = findOverlappingObject(state, removed);
     if (!hit) {
       return;
     }
-    if (tryStepUp(state, hit)) {
+    if (tryStepUp(state, hit, removed)) {
       continue;
     }
 
@@ -195,7 +196,7 @@ function moveAxisX(state: MovementState, amount: number): void {
   }
 }
 
-function moveAxisZ(state: MovementState, amount: number): void {
+function moveAxisZ(state: MovementState, amount: number, removed?: ReadonlySet<MapObject>): void {
   if (amount === 0) {
     return;
   }
@@ -203,11 +204,11 @@ function moveAxisZ(state: MovementState, amount: number): void {
   state.position.z += amount;
 
   for (let pass = 0; pass < 4; pass += 1) {
-    const hit = findOverlappingObject(state);
+    const hit = findOverlappingObject(state, removed);
     if (!hit) {
       return;
     }
-    if (tryStepUp(state, hit)) {
+    if (tryStepUp(state, hit, removed)) {
       continue;
     }
 
@@ -226,7 +227,7 @@ function moveAxisZ(state: MovementState, amount: number): void {
   }
 }
 
-function moveAxisY(state: MovementState, amount: number): void {
+function moveAxisY(state: MovementState, amount: number, removed?: ReadonlySet<MapObject>): void {
   if (amount === 0) {
     return;
   }
@@ -239,6 +240,7 @@ function moveAxisY(state: MovementState, amount: number): void {
   let ceilingY = Infinity;
 
   for (const object of movementCandidates(state.position)) {
+    if (removed?.has(object)) continue;
     if (!overlapsHorizontal(state, object)) {
       continue;
     }
@@ -283,7 +285,7 @@ function moveAxisY(state: MovementState, amount: number): void {
   }
 }
 
-function tryStepUp(state: MovementState, object: MapObject): boolean {
+function tryStepUp(state: MovementState, object: MapObject, removed?: ReadonlySet<MapObject>): boolean {
   if (!state.grounded) {
     return false;
   }
@@ -296,7 +298,7 @@ function tryStepUp(state: MovementState, object: MapObject): boolean {
 
   const previousY = state.position.y;
   state.position.y = stepTop;
-  if (findOverlappingObject(state)) {
+  if (findOverlappingObject(state, removed)) {
     state.position.y = previousY;
     return false;
   }
@@ -305,8 +307,9 @@ function tryStepUp(state: MovementState, object: MapObject): boolean {
   return true;
 }
 
-function findOverlappingObject(state: MovementState): MapObject | null {
+function findOverlappingObject(state: MovementState, removed?: ReadonlySet<MapObject>): MapObject | null {
   for (const object of movementCandidates(state.position)) {
+    if (removed?.has(object)) continue;
     if (overlapsObject(state, object)) {
       return object;
     }

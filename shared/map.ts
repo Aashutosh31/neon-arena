@@ -7,6 +7,7 @@ import {
 import type { PickupKind, Vec3 } from "./types";
 
 export interface MapObject {
+  structure?: { building: string; side: string; kind: string };
   id: string;
   x: number;
   y: number;
@@ -18,6 +19,7 @@ export interface MapObject {
 }
 
 export interface RoofSpec {
+  building: string;
   x: number;
   z: number;
   width: number;
@@ -29,6 +31,7 @@ export interface RoofSpec {
 }
 
 export interface PanelSpec {
+  building: string;
   side: Side;
   label?: string;
   x: number;
@@ -175,6 +178,10 @@ function addWall(
         color,
       );
     }
+    const split = id.lastIndexOf("-");
+    objects[objects.length - 1].structure = {
+      building: id.slice(0, split), side: id.slice(split + 1), kind,
+    };
   };
 
   for (const opening of sorted) {
@@ -381,6 +388,7 @@ function addPanel(
   const faceOffset = WALL_THICKNESS / 2 + thickness / 2;
   if (side === "north" || side === "south") {
     panels.push({
+      building: spec.id,
       side,
       label,
       x: spec.x + offset,
@@ -393,6 +401,7 @@ function addPanel(
     });
   } else {
     panels.push({
+      building: spec.id,
       side,
       label,
       x: edges.fixed + (side === "west" ? -faceOffset : faceOffset),
@@ -469,6 +478,7 @@ function addBuilding(spec: BuildingSpec, index: number): void {
     spec.roofColor,
   );
   roofs.push({
+    building: spec.id,
     x: spec.x,
     z: spec.z,
     width: spec.width + 0.3,
@@ -935,7 +945,7 @@ export function movementCandidates(position: Vec3): readonly MapObject[] {
 }
 
 /** Traverse only the grid cells crossed by a finite shot or sight line. */
-export function rayMapHit(origin: Vec3, direction: Vec3, range: number) {
+export function rayMapHit(origin: Vec3, direction: Vec3, range: number, removed?: ReadonlySet<MapObject>) {
   const size = COLLISION_CELL_SIZE;
   let x = Math.floor(origin.x / size);
   let z = Math.floor(origin.z / size);
@@ -953,6 +963,7 @@ export function rayMapHit(origin: Vec3, direction: Vec3, range: number) {
     const cell = collisionGrid.get(collisionKey(x, z));
     if (cell) {
       for (const candidate of cell) {
+        if (removed?.has(candidate)) continue;
         const hit = rayBoxDistance(origin, direction, candidate);
         if (hit !== null && hit < distance) {
           distance = hit;
@@ -979,6 +990,7 @@ export function aabbHitsMap(
   maxX: number,
   maxY: number,
   maxZ: number,
+  removed?: ReadonlySet<MapObject>,
 ): boolean {
   const minCellX = Math.floor(minX / COLLISION_CELL_SIZE);
   const maxCellX = Math.floor(maxX / COLLISION_CELL_SIZE);
@@ -999,6 +1011,7 @@ export function aabbHitsMap(
   }
 
   for (const object of candidates) {
+    if (removed?.has(object)) continue;
     const objectMinX = object.x - object.width / 2;
     const objectMaxX = object.x + object.width / 2;
     const objectMinY = object.y;
@@ -1026,7 +1039,23 @@ export function sphereHitsMap(
   y: number,
   z: number,
   radius: number,
+  removed?: ReadonlySet<MapObject>,
 ): boolean {
+  // The grid already includes a padded footprint; small grenades need
+  // neither a cross-cell search nor a temporary Set on each physics axis.
+  if (radius <= Math.min(PLAYER_HALF_WIDTH, PLAYER_HALF_DEPTH)) {
+    const cell = collisionGrid.get(collisionKey(
+      Math.floor(x / COLLISION_CELL_SIZE), Math.floor(z / COLLISION_CELL_SIZE),
+    ));
+    if (!cell) return false;
+    for (const box of cell) {
+      if (Math.abs(x - box.x) < radius + box.width / 2 &&
+          Math.abs(z - box.z) < radius + box.depth / 2 &&
+          y + radius > box.y && y - radius < box.y + box.height &&
+          !removed?.has(box)) return true;
+    }
+    return false;
+  }
   return aabbHitsMap(
     x - radius,
     y - radius,
@@ -1034,6 +1063,7 @@ export function sphereHitsMap(
     x + radius,
     y + radius,
     z + radius,
+    removed,
   );
 }
 

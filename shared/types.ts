@@ -111,6 +111,8 @@ export interface PickupState {
 
 /** Full snapshot broadcast every server tick (20hz). */
 export interface GameStatePayload {
+  /** One-based map indices: negative = unstable, positive = collapsed. */
+  damage?: readonly number[];
   players: PlayerState[];
   grenades: GrenadeState[];
   pickups: PickupState[];

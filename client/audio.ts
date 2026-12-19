@@ -90,26 +90,6 @@ function synthDeath(): Float32Array {
   return samples;
 }
 
-function synthExplosion(): Float32Array {
-  const duration = 0.55;
-  const length = Math.round(SAMPLE_RATE * duration);
-  const samples = new Float32Array(length);
-  let noise = 0;
-  let seed = 0x5a617282;
-
-  for (let i = 0; i < length; i += 1) {
-    const t = i / SAMPLE_RATE;
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-    const white = (seed / 0x7fffffff) * 2 - 1;
-    noise = noise * 0.82 + white * 0.18;
-    const thump = Math.sin(2 * Math.PI * (70 - 42 * (t / duration)) * t);
-    samples[i] =
-      (noise * 0.9 + thump * 0.45) * Math.exp(-5.4 * t);
-  }
-
-  return samples;
-}
-
 function synthFootstep(): Float32Array {
   const duration = 0.13;
   const length = Math.round(SAMPLE_RATE * duration);
@@ -199,7 +179,7 @@ function takeName(weapon: WeaponId, index: number): string {
 
 export class GameAudio {
   private readonly context = typeof AudioContext === "undefined" ? null : new AudioContext();
-  private readonly shots = new Map<string, AudioBuffer>();
+  private readonly samples = new Map<string, AudioBuffer>();
   private readonly fallback = new Map<string, HTMLAudioElement>();
   private readonly localTake = new Map<WeaponId, number>();
   private readonly remoteTake = new Map<WeaponId, number>();
@@ -213,7 +193,7 @@ export class GameAudio {
   private readonly empty: HTMLAudioElement;
   private readonly spawn: HTMLAudioElement;
   private readonly grenadeThrow: HTMLAudioElement;
-  private readonly explosion: HTMLAudioElement;
+  private nextCollapse = 0;
   private readonly pickup: HTMLAudioElement;
   private readonly footstep: HTMLAudioElement;
   private readonly land: HTMLAudioElement;
@@ -226,16 +206,20 @@ export class GameAudio {
       };
       document.addEventListener("pointerdown", unlock);
       document.addEventListener("keydown", unlock);
+      const preload = (name: string) => {
+        void fetch(`/audio/${name}.mp3`)
+          .then(response => response.arrayBuffer())
+          .then(bytes => ctx.decodeAudioData(bytes))
+          .then(buffer => this.samples.set(name, buffer))
+          .catch(() => {}); // Fall back to native media playback.
+      };
+      preload("frag");
+      preload("rubble");
       // Prioritize the first take of every weapon on slow connections.
       for (let index = 0; index < 3; index++) {
         for (const weapon of WEAPON_ORDER) {
           if (index >= (TAKE_COUNT[weapon] ?? 1)) continue;
-          const take = takeName(weapon, index);
-          void fetch(`/audio/${take}.mp3`)
-            .then(response => response.arrayBuffer())
-            .then(bytes => ctx.decodeAudioData(bytes))
-            .then(buffer => this.shots.set(take, buffer))
-            .catch(() => {}); // Fall back to native media playback.
+          preload(takeName(weapon, index));
         }
       }
     }
@@ -247,19 +231,16 @@ export class GameAudio {
     this.spawn = createAudio(encodeWav(synthClick(640, 0.12)), 0.14);
     this.spawn.playbackRate = 0.8;
     this.grenadeThrow = createAudio(encodeWav(synthClick(210, 0.07)), 0.16);
-    this.explosion = createAudio(encodeWav(synthExplosion()), 0.5);
     this.pickup = createAudio(encodeWav(synthPickup()), 0.2);
     this.footstep = createAudio(encodeWav(synthFootstep()), 0.15);
     this.land = createAudio(encodeWav(synthLand()), 0.3);
   }
 
   playShoot(weapon: WeaponId, origin?: Vec3): void {
-    const ctx = this.context;
     const sequence = origin ? this.remoteTake : this.localTake;
     const index = sequence.get(weapon) ?? 0;
     sequence.set(weapon, (index + 1) % (TAKE_COUNT[weapon] ?? 1));
     const take = takeName(weapon, index);
-    const buffer = this.shots.get(take) ?? this.shots.get(weapon);
     let volume = SHOT_VOLUME[weapon];
     let pan = 0;
     if (origin) {
@@ -271,7 +252,13 @@ export class GameAudio {
       pan = 0.82 * (dx * Math.cos(rotation.y) - dz * Math.sin(rotation.y)) /
         Math.max(1, distance);
     }
-    const rate = 0.99 + Math.random() * 0.02;
+    const name = !this.samples.has(take) && this.samples.has(weapon) ? weapon : take;
+    this.playSample(name, volume, pan, 0.99 + Math.random() * 0.02);
+  }
+
+  private playSample(take: string, volume: number, pan = 0, rate = 1): void {
+    const ctx = this.context;
+    const buffer = this.samples.get(take);
     if (ctx?.state === "running" && buffer) {
       // Reuse decoded samples; rapid fire can overlap without seeking a player.
       const source = ctx.createBufferSource();
@@ -280,7 +267,7 @@ export class GameAudio {
       gain.gain.value = volume;
       source.playbackRate.value = rate;
       source.connect(gain);
-      if (origin && ctx.createStereoPanner) {
+      if (pan && ctx.createStereoPanner) {
         const stereo = ctx.createStereoPanner();
         stereo.pan.value = pan;
         gain.connect(stereo).connect(ctx.destination);
@@ -335,8 +322,28 @@ export class GameAudio {
     this.play(this.grenadeThrow);
   }
 
-  playExplosion(): void {
-    this.play(this.explosion);
+  playCollapse(distance: number): void {
+    // Multiple panels usually break together. Let their shared rumble finish.
+    const now = performance.now();
+    if (distance > 52 || now < this.nextCollapse) return;
+    this.nextCollapse = now + 1100;
+    this.playSample("rubble", 0.62 / (1 + distance / 16));
+  }
+
+  playExplosion(distance: number, effects: boolean): void {
+    this.playSample("frag", 0.85 / (1 + distance / 24));
+    const ctx = this.context;
+    if (!effects || distance >= 12 || ctx?.state !== "running") return;
+    const tone = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const start = ctx.currentTime + 0.09;
+    tone.frequency.value = 1850;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(0.026 * (1 - distance / 12), start + 0.08);
+    gain.gain.linearRampToValueAtTime(0, start + 1.15);
+    tone.connect(gain).connect(ctx.destination);
+    tone.start(start);
+    tone.stop(start + 1.16);
   }
 
   playPickup(): void {

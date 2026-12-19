@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { DamageView } from "./damage";
 import { ARENA_HALF_EXTENT, EYE_HEIGHT } from "../shared/constants";
 import {
   FLOOR_SIZE,
@@ -19,6 +20,7 @@ import {
 } from "./city";
 
 export interface World {
+  damage: DamageView;
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
@@ -177,7 +179,7 @@ export function createWorld(
   // The rendered instances are axis-aligned copies of the collision boxes.
   // Reuse the simulation's grid instead of testing every triangle per pellet.
   mapMesh.raycast = ({ ray, near, far }, hits) => {
-    const hit = rayMapHit(ray.origin, ray.direction, far);
+    const hit = rayMapHit(ray.origin, ray.direction, far, damage.removed);
     if (!hit || hit.distance < near) return;
     const { box, distance } = hit;
     const point = ray.at(distance, new THREE.Vector3());
@@ -300,7 +302,12 @@ export function createWorld(
   }
   scene.add(backdropMesh, backdropLights);
 
-  addTownDecor(scene, shadows);
+  const { panels, hips } = addTownDecor(scene, shadows);
+  let shadowDelay = 0;
+  const damage = new DamageView(scene, mapMesh, trimMesh, trimmed, panels, hips, () => {
+    // Group nearby collapses and keep the 2048px shadow pass off the blast frame.
+    if (shadows && !shadowDelay) shadowDelay = 0.6;
+  });
   addSpawnPad(scene, 0x22d3ee, ARENA_HALF_EXTENT - 3.5);
   addSpawnPad(scene, 0xff7a45, -ARENA_HALF_EXTENT + 3.5);
   addStreetGuide(scene);
@@ -312,6 +319,10 @@ export function createWorld(
   let fastSeconds = 0;
   let reduced = false;
   function render(frame: number): void {
+    if (shadowDelay) {
+      shadowDelay = Math.max(0, shadowDelay - (frame || 1 / 60));
+      if (!shadowDelay) renderer.shadowMap.needsUpdate = true;
+    }
     if (frame > 0 && frame < 0.2) {
       slowSeconds = Math.max(0, slowSeconds + (frame > 0.026 ? frame : -frame * 2));
       fastSeconds = Math.max(0, fastSeconds + (frame < 0.019 ? frame : -frame * 4));
@@ -325,6 +336,7 @@ export function createWorld(
   }
 
   return {
+    damage,
     renderer,
     scene,
     camera,
@@ -334,13 +346,15 @@ export function createWorld(
   };
 }
 
-function addTownDecor(scene: THREE.Scene, shadows: boolean): void {
+function addTownDecor(scene: THREE.Scene, shadows: boolean) {
   addSidewalks(scene, shadows);
-  scene.add(facadePanels());
-  addHipRoofs(scene, shadows);
+  const panels = facadePanels();
+  scene.add(panels);
+  const hips = addHipRoofs(scene, shadows);
   addStreetLights(scene);
   if (shadows) scene.add(lampHalos());
   addFountain(scene);
+  return { panels, hips };
 }
 
 function addSidewalks(scene: THREE.Scene, shadows: boolean): void {
@@ -370,7 +384,7 @@ function addSidewalks(scene: THREE.Scene, shadows: boolean): void {
   scene.add(mesh);
 }
 
-function addHipRoofs(scene: THREE.Scene, shadows: boolean): void {
+function addHipRoofs(scene: THREE.Scene, shadows: boolean) {
   const hipRoofs = MAP_ROOFS.filter((roof) => roof.style === "hip");
   const geometry = new THREE.ConeGeometry(1, 1, 4);
   geometry.rotateY(Math.PI / 4);
@@ -410,6 +424,7 @@ function addHipRoofs(scene: THREE.Scene, shadows: boolean): void {
   mesh.castShadow = shadows;
   mesh.receiveShadow = shadows;
   scene.add(mesh);
+  return mesh;
 }
 
 function addStreetLights(scene: THREE.Scene): void {
