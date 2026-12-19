@@ -228,8 +228,9 @@ function createMatch(
         });
       }
     },
-    onKilled: (killerId, victimId, headshot, respawnAt, killerWeapon) => {
+    onKilled: (killerId, victimId, headshot, respawnAt, killerWeapon, crushed) => {
       io.to(room).emit("player_died", {
+        crushed,
         playerId: victimId,
         killerId,
         killerWeapon,

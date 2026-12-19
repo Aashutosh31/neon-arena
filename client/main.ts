@@ -226,7 +226,7 @@ function createOfflineEvents(): GameEvents {
       hud.flashHit(headshot);
       audio.playHit(headshot);
     },
-    onKilled: (killerId, victimId, headshot, nextRespawnAt, killerWeapon) => {
+    onKilled: (killerId, victimId, headshot, nextRespawnAt, killerWeapon, crushed) => {
       if (victimId !== playerId) remotes.fall(victimId);
       const killer = killerId
         ? (offlineGame?.getPlayer(killerId) ?? null)
@@ -237,12 +237,14 @@ function createOfflineEvents(): GameEvents {
         victim?.name ?? "OPERATOR",
         headshot,
         killerWeapon,
+        crushed,
       );
       if (victimId === playerId) {
         dead = true;
         respawnAt = nextRespawnAt;
         hud.showDeath({
           killerName: killer?.name ?? null,
+          crushed,
           killerWeapon,
           headshot,
         });
@@ -544,6 +546,7 @@ function bindSocket(client: GameSocket): void {
       victim?.name ?? "OPERATOR",
       payload.headshot,
       payload.killerWeapon,
+      payload.crushed,
     );
     if (payload.playerId === playerId) {
       dead = true;
@@ -551,6 +554,7 @@ function bindSocket(client: GameSocket): void {
       hud.showDeath({
         killerName: killer?.name ?? null,
         killerWeapon: payload.killerWeapon,
+        crushed: payload.crushed,
         headshot: payload.headshot,
       });
       hud.updateDeathCountdown(respawnAt);
@@ -1444,7 +1448,7 @@ function animate(): void {
   effects.update(delta);
   remotes.updateVisuals(delta);
   grenades.update(delta);
-  world.damage.update(delta);
+  world.damage.update();
   pickups.update(delta);
   world.render(canControl ? frameSeconds : 0);
 }

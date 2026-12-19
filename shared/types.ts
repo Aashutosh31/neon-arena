@@ -169,6 +169,7 @@ export interface PlayerHitPayload {
 
 /** Server -> everyone: a player's health reached zero. */
 export interface PlayerDiedPayload {
+  crushed?: boolean;
   playerId: string;
   killerId: string | null;
   killerWeapon: WeaponId | null;

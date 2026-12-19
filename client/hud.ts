@@ -605,13 +605,14 @@ export class Hud {
   }
 
   showDeath(details: {
+    crushed?: boolean;
     killerName?: string | null;
     killerWeapon?: WeaponId | null;
     headshot?: boolean;
   } = {}): void {
     this.death?.classList.add("visible");
     if (this.deathTitle) {
-      this.deathTitle.textContent = "YOU DIED";
+      this.deathTitle.textContent = details.crushed ? "CRUSHED BY CONCRETE" : "YOU DIED";
     }
     if (this.deathKiller) {
       if (details.killerName) {
@@ -653,6 +654,7 @@ export class Hud {
     victim: string,
     headshot: boolean,
     weapon?: WeaponId | null,
+    crushed = false,
   ): void {
     if (!this.killFeed) {
       return;
@@ -667,7 +669,7 @@ export class Hud {
     const weaponLabel = weapon ? WEAPONS[weapon].shortName : "";
     action.textContent = [
       weaponLabel,
-      headshot ? "HEADSHOT" : "ELIMINATED",
+      crushed ? "CRUSHED" : headshot ? "HEADSHOT" : "ELIMINATED",
     ]
       .filter(Boolean)
       .join(" · ");

@@ -1,5 +1,6 @@
 import { MAP_OBJECTS, type MapObject } from "./map";
 import type { Vec3 } from "./types";
+import { concreteImpact, concreteSlabs, type Slab } from "./concrete";
 
 const indices = new Map(MAP_OBJECTS.map((box, i) => [box, i + 1]));
 const walls = MAP_OBJECTS.filter(box => box.structure);
@@ -18,7 +19,7 @@ const structures = Array.from(buildings, id => {
   const roof = MAP_OBJECTS.find(box => box.id === `${id}-roof`)!;
   const fixtures = MAP_OBJECTS.filter(box =>
     box.id.startsWith(`${id}-`) && box.y >= roof.y + roof.height);
-  return { supports, headers, roof, fixtures };
+  return { id, supports, headers, roof, fixtures };
 });
 
 function distance(point: Vec3, box: MapObject): number {
@@ -32,56 +33,99 @@ function distance(point: Vec3, box: MapObject): number {
 /** Only the simulation chooses failure times. Snapshots also cover late joins. */
 export class Destruction {
   readonly removed = new Set<MapObject>();
-  private readonly pending = new Map<MapObject, number>();
+  private readonly pending = new Map<MapObject, { deadline: number; owner: string }>();
+  private readonly falling: {
+    slabs: Slab[]; started: number; elapsed: number; owner: string; top: number;
+    hit: Set<string>; heavy: boolean; volume: number;
+  }[] = [];
   snapshot: readonly number[] | undefined;
 
-  blast(position: Vec3, now: number): void {
+  blast(position: Vec3, now: number, owner = ""): void {
+    const affected = new Set<string>();
     for (const box of walls) {
       if (this.removed.has(box)) continue;
       const d = distance(position, box);
       if (d > 4.6) continue;
-      if (d <= 2.65 || this.pending.has(box)) this.drop(box);
-      else this.weaken(box, now);
+      if (d <= 2.65 || this.pending.has(box)) this.drop(box, now, owner);
+      else this.weaken(box, now, owner);
+      affected.add(box.structure!.building);
     }
-    this.checkSupports(now);
+    for (const id of affected) this.checkSupports(id, now, owner);
+    if (affected.size) this.publish();
   }
 
   update(now: number): void {
     let changed = false;
-    for (const [box, deadline] of this.pending) {
+    for (const [box, { deadline, owner }] of this.pending) {
       if (now < deadline) continue;
-      this.drop(box);
+      this.drop(box, now, owner);
+      this.checkSupports(box.structure?.building ?? box.id.slice(0, -5), now, owner);
       changed = true;
     }
-    if (changed) this.checkSupports(now);
+    if (changed) this.publish();
+  }
+
+  impacts<T extends { id: string; position: Vec3; height: number; health: number }>(
+    now: number, players: ReadonlyMap<string, T>,
+    hit: (victim: T, owner: string, damage: number, heavy: boolean) => void,
+  ): void {
+    for (let i = this.falling.length - 1; i >= 0; i--) {
+      const section = this.falling[i];
+      const elapsed = (now - section.started) / 1000;
+      for (const player of players.values()) {
+        if (player.health <= 0 || section.hit.has(player.id)) continue;
+        // A player riding the roof down can fall faster than the debris.
+        if (section.elapsed === 0 && player.position.y >= section.top - 0.1) {
+          section.hit.add(player.id);
+          continue;
+        }
+        if (!section.slabs.some(slab =>
+          concreteImpact(slab, section.elapsed, elapsed, player.position, player.height))) continue;
+        // A section may overlap the player with several pieces. Count it once.
+        section.hit.add(player.id);
+        hit(player, section.owner, Math.round(25 + section.volume * 65), section.heavy);
+      }
+      section.elapsed = elapsed;
+      if (section.slabs.every(slab => elapsed >= slab.duration)) this.falling.splice(i, 1);
+    }
   }
 
   reset(): void {
+    this.falling.length = 0;
     this.pending.clear();
     this.removed.clear();
     this.snapshot = undefined;
   }
 
-  private weaken(box: MapObject, now: number): void {
+  private weaken(box: MapObject, now: number, owner: string): void {
     if (!this.removed.has(box) && !this.pending.has(box)) {
-      this.pending.set(box, now + 750 + Math.random() * 1600);
+      this.pending.set(box, { deadline: now + 750 + Math.random() * 1600, owner });
     }
   }
 
-  private drop(box: MapObject): void {
+  private drop(box: MapObject, now: number, owner: string): void {
     this.pending.delete(box);
     this.removed.add(box);
+    const slabs = concreteSlabs(box, indices.get(box)!);
+    const { size } = slabs[0];
+    const volume = size.x * size.y * size.z;
+    this.falling.push({
+      slabs, started: now, elapsed: 0, owner, hit: new Set(), volume, top: box.y + box.height,
+      // A broad wall collapsing together is lethal even if split into narrow render pieces.
+      heavy: box.id.endsWith("-roof") || volume >= 1.2 || box.width * box.height * box.depth >= 9,
+    });
   }
 
-  private checkSupports(now: number): void {
-    for (const { supports, headers, roof, fixtures } of structures) {
+  private checkSupports(building: string, now: number, owner: string): void {
+    for (const { id, supports, headers, roof, fixtures } of structures) {
+      if (id !== building) continue;
       for (const { header, adjacent } of headers) {
         if (adjacent.length && adjacent.every(box => this.removed.has(box))) {
-          this.weaken(header, now);
+          this.weaken(header, now, owner);
         }
       }
       if (this.removed.has(roof)) {
-        for (const fixture of fixtures) this.drop(fixture);
+        for (const fixture of fixtures) this.removed.add(fixture);
         continue;
       }
       let total = 0, lost = 0;
@@ -90,8 +134,11 @@ export class Destruction {
         total += span;
         if (this.removed.has(box)) lost += span;
       }
-      if (lost >= total * 0.4) this.weaken(roof, now);
+      if (lost >= total * 0.4) this.weaken(roof, now, owner);
     }
+  }
+
+  private publish(): void {
     this.snapshot = [
       ...Array.from(this.removed, box => indices.get(box)!),
       ...Array.from(this.pending.keys(), box => -indices.get(box)!),

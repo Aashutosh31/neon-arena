@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { MAP_OBJECTS, MAP_ROOFS, MAP_WINDOWS, type MapObject } from "../shared/map";
 import type { Vec3 } from "../shared/types";
+import { concreteSlabs, FALL_ACCELERATION, landingTime, type Slab } from "../shared/concrete";
 
 const hidden = new THREE.Matrix4().makeTranslation(0, -100, 0);
 const hips = MAP_ROOFS.filter(roof => roof.style === "hip");
@@ -20,17 +21,12 @@ function slabGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
-interface Fragment {
+interface Fragment extends Slab {
   slot: number;
-  start: THREE.Vector3;
-  velocity: THREE.Vector3;
-  size: THREE.Vector3;
-  age: number;
-  duration: number;
-  spin: number;
+  started: number;
 }
 
-/** The simulation removes cover. Falling slabs and rubble are cosmetic only. */
+/** The simulation handles crushing hits; settled rubble is cosmetic. */
 export class DamageView {
   readonly removed = new Set<MapObject>();
   private previous = intact;
@@ -102,7 +98,7 @@ export class DamageView {
         this.hide(this.hipMesh, hips.findIndex(roof => `${roof.building}-roof` === box.id));
       }
       if (box.structure) this.hidePanels(box);
-      if (box.structure || box.id.endsWith("-roof")) this.collapse(box, animate);
+      if (box.structure || box.id.endsWith("-roof")) this.collapse(box, id, animate);
     }
     if (changed) this.refreshShadows();
     this.cracks.visible = lines.length > 0;
@@ -176,49 +172,41 @@ export class DamageView {
     }
   }
 
-  private collapse(box: MapObject, animate: boolean): void {
-    const nx = Math.ceil(box.width / 2.4), nz = Math.ceil(box.depth / 2.4);
-    const ny = Math.ceil(box.height / 1.6);
-    const size = new THREE.Vector3(box.width / nx, box.height / ny, box.depth / nz);
-    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) {
-      const center = new THREE.Vector3(
-        box.x + (i + 0.5 - nx / 2) * size.x,
-        box.y + (j + 0.5) * size.y,
-        box.z + (k + 0.5 - nz / 2) * size.z,
-      );
-      this.fragment(center, size, 2.4, animate);
-    }
+  private collapse(box: MapObject, id: number, animate: boolean): void {
+    for (const slab of concreteSlabs(box, id)) this.fragment(slab, animate);
     if (animate) this.onCollapse?.({ x: box.x, y: box.y + 0.6, z: box.z });
   }
 
   burst(point: Vec3): void {
     for (let i = 0; i < 18; i++) {
       const r = 0.05 + Math.random() * 0.14;
-      this.fragment(new THREE.Vector3().copy(point), new THREE.Vector3(r, r * 0.6, r), 9, true);
+      const velocity = new THREE.Vector3(Math.random() - 0.5, Math.random(), Math.random() - 0.5)
+        .multiplyScalar(9);
+      this.fragment({
+        start: { ...point }, size: { x: r, y: r * 0.6, z: r }, velocity,
+        duration: landingTime(point.y, velocity.y), spin: Math.random() * 8 - 4,
+      }, true);
     }
   }
 
-  private fragment(start: THREE.Vector3, size: THREE.Vector3, force: number, animate: boolean): void {
+  private fragment(slab: Slab, animate: boolean): void {
     const slot = this.next++ % capacity;
-    const velocity = new THREE.Vector3(Math.random() - 0.5, Math.random(), Math.random() - 0.5)
-      .multiplyScalar(force);
-    const duration = (velocity.y + Math.sqrt(velocity.y ** 2 + 32 * start.y)) / 16;
-    const spin = Math.random() * 8 - 4;
-    this.moving.set(slot, { slot, start, size, velocity, duration, spin, age: animate ? 0 : duration });
+    this.moving.set(slot, { ...slab, slot, started: animate ? performance.now() : -Infinity });
     this.rubble.count = Math.min(this.next, capacity);
     this.rubble.setColorAt(slot, new THREE.Color(0x787572).multiplyScalar(0.4 + Math.random()));
     this.rubble.instanceColor!.needsUpdate = true;
   }
 
-  update(delta: number): void {
+  update(): void {
     if (!this.moving.size) return;
+    // Impact times use elapsed time, not the frame delta capped for movement.
+    const now = performance.now();
     const obj = this.transform;
     for (const part of this.moving.values()) {
       const { start, velocity, size, duration, spin, slot } = part;
-      part.age += delta;
-      const t = Math.min(duration, part.age);
-      obj.position.copy(start).addScaledVector(velocity, t);
-      obj.position.y -= 8 * t * t;
+      const t = Math.min(duration, (now - part.started) / 1000);
+      obj.position.set(start.x + velocity.x * t,
+        start.y + velocity.y * t - FALL_ACCELERATION * t * t / 2, start.z + velocity.z * t);
       obj.scale.copy(size).multiplyScalar(0.95);
       obj.rotation.set(spin * t, spin * t * 0.6, -spin * t * 0.7);
       if (t >= duration) {

@@ -82,3 +82,70 @@ test("a roof holds after one breach, then fails with its fixtures and drops its 
   simulateMovement(player, input, 0.05, match);
   assert.ok(!player.grounded && player.position.y < roof.y + roof.height);
 });
+
+test("light concrete hits once, uses armor, and leaves settled rubble safe", () => {
+  const game = new GameSimulation("tdm");
+  game.addPlayer("a", "A", "alpha");
+  game.addPlayer("b", "B", "bravo");
+  game.start(10000);
+  const victim = game["players"].get("b")!;
+  const narrow = MAP_OBJECTS.find(box => box.structure?.building === "northline" &&
+    box.structure.side === "south" && box.structure.kind === "wall" && box.width < 2)!;
+  game["destruction"].blast(narrow, 10000, "a");
+  // Stand near the free end, away from the second wall at the corner.
+  victim.position = { x: narrow.x + 0.8, y: 0, z: narrow.z + 0.25 };
+  const { health, armor } = victim;
+  game.update(10100);
+  assert.equal(victim.health, health);
+  game.update(10500);
+  assert.ok(victim.health > 0 && victim.health < health);
+  assert.ok(victim.armor < armor);
+  const remaining = victim.health;
+  game.update(11100);
+  assert.equal(victim.health, remaining);
+  // Avoid the independent delayed collapse of the adjacent window header.
+  victim.position.z += 5;
+  game.update(12500);
+  game.update(14500);
+  victim.position.z -= 5;
+  game.update(15000);
+  assert.equal(victim.health, remaining);
+});
+
+test("a delayed roof crushes an armored opponent, credits the thrower and allows escape", () => {
+  const deaths: string[] = [];
+  const game = new GameSimulation("tdm", undefined, {
+    onKilled: (source, target, _headshot, _at, _weapon, crushed) => {
+      if (crushed) deaths.push(`${source}:${target}`);
+    },
+  });
+  game.addPlayer("owner", "Owner", "alpha");
+  game.addPlayer("victim", "Victim", "bravo");
+  game.addPlayer("runner", "Runner", "bravo");
+  game.addPlayer("ally", "Ally", "alpha");
+  game.start(10000);
+  const players = game["players"];
+  const victim = players.get("victim")!, runner = players.get("runner")!, ally = players.get("ally")!;
+  for (const box of MAP_OBJECTS) {
+    if (box.structure?.building === "northline" && box.structure.kind === "wall") {
+      game["destruction"].blast(box, 10000, "owner");
+    }
+  }
+  game.update(12600);
+  assert.ok(game["destruction"].removed.has(roof));
+  victim.armor = 100;
+  for (const player of [victim, runner, ally]) {
+    player.position = { x: roof.x, y: 0, z: roof.z };
+  }
+  game.update(12800);
+  assert.equal(victim.health, 200);
+  runner.position.z += 12;
+  game.update(14000);
+  assert.equal(victim.health, 0);
+  assert.equal(ally.health, 200);
+  assert.equal(runner.health, 200);
+  assert.equal(game.getState(14000).scores.alpha, 1);
+  assert.deepEqual(deaths, ["owner:victim"]);
+  game.update(17500);
+  assert.equal(victim.health, 200);
+});

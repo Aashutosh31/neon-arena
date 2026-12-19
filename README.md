@@ -53,7 +53,9 @@ On Android, turn the phone sideways. Drag the left stick to move and drag the op
 
 ## Grenades and structural damage
 
-Throw with **G** or the touch grenade button. A close blast opens a breach; cracked sections can fall a moment later. Window and door headers lose support when both neighbors fall. Losing 40% of exterior supporting wall length destabilizes the playable roof. Players on it fall when it gives way. Rubble is cosmetic. Damage is per match and resets each round.
+Throw with **G** or the touch grenade button. A close blast opens a breach; cracked sections can fall a moment later. Window and door headers lose support when both neighbors fall. Losing 40% of exterior supporting wall length destabilizes the playable roof. Players on it fall when it gives way.
+
+Dodge falling concrete: smaller chunks damage health and armor, while heavy sections and roof slabs crush players instantly, even at full armor. Friendly-fire settings apply. Settled rubble is harmless. Damage resets each round.
 
 ## Shot recordings
 

@@ -166,6 +166,7 @@ export interface GameEvents {
     headshot: boolean,
     respawnAt: number,
     killerWeapon: WeaponId | null,
+    crushed?: boolean,
   ) => void;
   onRespawn?: (player: PlayerState) => void;
   onGrenadeThrown?: (payload: GrenadeThrownPayload) => void;
@@ -734,6 +735,22 @@ export class GameSimulation {
       player.position.z = clamp(player.position.z, -ARENA_LIMIT, ARENA_LIMIT);
     }
 
+    this.destruction.impacts(now, this.players, (victim, ownerId, damage, heavy) => {
+      const owner = this.players.get(ownerId) ?? null;
+      const teammate = owner && owner !== victim && owner.team !== "ffa" && owner.team === victim.team;
+      if (teammate && !this.rules.friendlyFire) return;
+      const before = victim.health;
+      if (heavy) {
+        victim.health = 0;
+        victim.armor = 0;
+      } else {
+        applyDamage(victim, damage * this.rules.damageMultiplier);
+      }
+      if (owner && owner !== victim) {
+        this.events.onHit?.(owner.id, victim.id, Math.round(before - victim.health), false);
+      }
+      if (!victim.health) this.killPlayer(teammate ? null : owner, victim, false, now, null, true);
+    });
     this.updateGrenades(now);
     this.updatePickups(now);
   }
@@ -886,7 +903,7 @@ export class GameSimulation {
     }
     // Evaluate protection against the intact wall before opening a breach.
     if (this.mapObjects === this.destruction.removed) {
-      this.destruction.blast(grenade.position, now);
+      this.destruction.blast(grenade.position, now, grenade.ownerId);
     }
   }
 
@@ -972,6 +989,7 @@ export class GameSimulation {
     headshot: boolean,
     now: number,
     weapon: WeaponId | null,
+    crushed = false,
   ): void {
     victim.health = 0;
     victim.deaths += 1;
@@ -995,6 +1013,7 @@ export class GameSimulation {
       headshot,
       victim.deadUntil,
       killer && killer.id !== victim.id ? weapon : null,
+      crushed,
     );
   }
 
