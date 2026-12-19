@@ -94,6 +94,7 @@ export class Hud {
   private readonly touchGrenadeCount =
     byId<HTMLSpanElement>("touch-grenade-count");
   private readonly minimap = byId<HTMLCanvasElement>("minimap");
+  private nextMinimapUpdate = 0;
   private readonly hitMarker = byId<HTMLDivElement>("hit-marker");
   private readonly damageFlash = byId<HTMLDivElement>("damage-flash");
   private readonly matchTimer = byId<HTMLDivElement>("match-timer");
@@ -311,6 +312,9 @@ export class Hud {
   }
 
   updateMinimap(state: GameStatePayload, localId: string): void {
+    const now = performance.now();
+    if (now < this.nextMinimapUpdate) return;
+    this.nextMinimapUpdate = now + 48;
     const canvas = this.minimap;
     const base = this.minimapBase;
     if (!canvas || !base) {
@@ -434,24 +438,23 @@ export class Hud {
   }
 
   updateTeam(state: GameStatePayload, teamSize = 4): void {
-    if (this.modeLabel) {
-      this.modeLabel.textContent =
-        state.mode === "tdm" ? `TEAM DEATHMATCH ${teamSize}V${teamSize}` : "FREE FOR ALL";
-    }
+    const label = state.mode === "tdm" ? `TEAM DEATHMATCH ${teamSize}V${teamSize}` : "FREE FOR ALL";
+    if (this.modeLabel && this.modeLabel.textContent !== label) this.modeLabel.textContent = label;
     this.teamScores?.classList.toggle("hidden", state.mode === "ffa");
     this.ffaStatus?.classList.toggle("hidden", state.mode !== "ffa");
     if (this.ffaStatus && state.mode === "ffa") {
       const leader = [...state.players].sort(
         (a, b) => b.kills - a.kills || a.deaths - b.deaths,
       )[0];
-      this.ffaStatus.textContent = leader
+      const status = leader
         ? `LEADER ${leader.name}  ${leader.kills} KILLS`
         : "FREE FOR ALL";
+      if (this.ffaStatus.textContent !== status) this.ffaStatus.textContent = status;
     }
-    if (this.alphaScore) {
+    if (this.alphaScore && this.alphaScore.textContent !== String(state.scores.alpha)) {
       this.alphaScore.textContent = String(state.scores.alpha);
     }
-    if (this.bravoScore) {
+    if (this.bravoScore && this.bravoScore.textContent !== String(state.scores.bravo)) {
       this.bravoScore.textContent = String(state.scores.bravo);
     }
   }
@@ -547,7 +550,7 @@ export class Hud {
         );
       }
     }
-    if (this.weaponSlots) {
+    if (this.weaponSlots && weaponChanged) {
       for (const child of this.weaponSlots.children) {
         const element = child as HTMLElement;
         element.classList.toggle(
@@ -583,19 +586,21 @@ export class Hud {
     this.crosshair?.classList.toggle("hidden", optic !== undefined);
     this.scope?.classList.toggle("visible", optic !== undefined);
     this.scope?.classList.toggle("open-optic", optic === "open");
-    if (this.scopeZoom) {
+    if (this.scopeZoom && this.scopeZoom.textContent !== zoomLabel) {
       this.scopeZoom.textContent = zoomLabel;
     }
     if (this.scopeHint) {
       const touch = document.body.classList.contains("touch");
-      this.scopeHint.textContent = canCycle
+      const hint = canCycle
         ? touch
           ? "TAP ZOOM TO CYCLE"
           : "V / WHEEL TO CYCLE"
         : "";
+      if (this.scopeHint.textContent !== hint) this.scopeHint.textContent = hint;
     }
     if (this.opticStatus) {
-      this.opticStatus.textContent = aiming && zoomLabel ? zoomLabel : "";
+      const status = aiming ? zoomLabel : "";
+      if (this.opticStatus.textContent !== status) this.opticStatus.textContent = status;
     }
   }
 

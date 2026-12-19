@@ -17,7 +17,7 @@ import {
   SIMULATION_STEP,
   SPRINT_SPEED_MULTIPLIER,
 } from "./constants";
-import { MAP_OBJECTS, type MapObject } from "./map";
+import { movementCandidates, type MapObject } from "./map";
 import type { MovementInput, MovementState } from "./types";
 
 function damp(
@@ -238,7 +238,7 @@ function moveAxisY(state: MovementState, amount: number): void {
   let landingY = -Infinity;
   let ceilingY = Infinity;
 
-  for (const object of MAP_OBJECTS) {
+  for (const object of movementCandidates(state.position)) {
     if (!overlapsHorizontal(state, object)) {
       continue;
     }
@@ -306,7 +306,7 @@ function tryStepUp(state: MovementState, object: MapObject): boolean {
 }
 
 function findOverlappingObject(state: MovementState): MapObject | null {
-  for (const object of MAP_OBJECTS) {
+  for (const object of movementCandidates(state.position)) {
     if (overlapsObject(state, object)) {
       return object;
     }

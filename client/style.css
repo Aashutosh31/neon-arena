@@ -2647,6 +2647,9 @@ body.touch.portrait #orientation-gate {
 
 #control-settings {
   margin-top: 12px;
+  color-scheme: dark;
+  color: var(--text);
+  accent-color: var(--cyan);
 }
 
 #control-settings summary {
@@ -2654,12 +2657,28 @@ body.touch.portrait #orientation-gate {
 }
 
 #control-settings label {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-top: 8px;
 }
 
 #control-settings input[type="number"] {
-  width: 5em;
+  margin-left: auto;
+  width: 6em;
+  padding: 6px 8px;
+  background: #091826;
+  color: #e9f8ff;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font: 600 15px var(--mono);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+#control-settings input:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
 }
 
 .touch-button[data-label] {

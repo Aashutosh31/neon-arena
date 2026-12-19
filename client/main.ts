@@ -102,6 +102,7 @@ let lastShotAt = 0;
 let triggerWasDown = false;
 let recoilPitch = 0;
 let recoilYaw = 0;
+let deathFall = 0;
 let burstShots = 0;
 let lastBurstAt = 0;
 let bobPhase = 0;
@@ -226,6 +227,7 @@ function createOfflineEvents(): GameEvents {
       audio.playHit(headshot);
     },
     onKilled: (killerId, victimId, headshot, nextRespawnAt, killerWeapon) => {
+      if (victimId !== playerId) remotes.fall(victimId);
       const killer = killerId
         ? (offlineGame?.getPlayer(killerId) ?? null)
         : null;
@@ -527,6 +529,7 @@ function bindSocket(client: GameSocket): void {
     if (socket !== client || !active) {
       return;
     }
+    if (payload.playerId !== playerId) remotes.fall(payload.playerId);
     const killer = payload.killerId
       ? (currentState?.players.find(
           (player) => player.id === payload.killerId,
@@ -955,7 +958,10 @@ function attemptShoot(): void {
   lastBurstAt = nowMs;
 
   const shortRange = recoilSpec.category === "short";
-  const recoilScale = input.isAiming() ? (shortRange ? 0.5 : 0.66) : 1;
+  if (local.grounded && recoilSpec.pellets === 1 && (input.isAiming() || shortRange)) {
+    remotes.alignShot(camera.position, lookDirection, local, input.isAiming() ? 65 : 24);
+  }
+  const recoilScale = input.isAiming() ? (shortRange ? 0.35 : 0.52) : 1;
   const rise = 1 + Math.min(burstShots, 14) * (recoilSpec.recoilRise - 1);
   const recoilKick =
     recoilSpec.recoil *
@@ -1144,6 +1150,7 @@ function resetSession(): void {
 }
 
 function updateCamera(delta: number): void {
+  deathFall = active && dead ? Math.min(1, deathFall + delta / 0.52) : 0;
   if (!active) {
     gun.object.visible = false;
     camera.position.set(0, 2.5, 14);
@@ -1211,11 +1218,11 @@ function updateCamera(delta: number): void {
     const eyeHeight = crouching ? CROUCH_EYE_HEIGHT : EYE_HEIGHT;
     camera.position.set(
       localPlayer.position.x + bobX,
-      localPlayer.position.y + eyeHeight + bobY,
+      localPlayer.position.y + THREE.MathUtils.lerp(eyeHeight, 0.32, deathFall ** 2) + bobY,
       localPlayer.position.z,
     );
   }
-  camera.rotation.set(pitch + recoilPitch, yaw + recoilYaw, 0, "YXZ");
+  camera.rotation.set(pitch + recoilPitch, yaw + recoilYaw, -deathFall * 0.24, "YXZ");
   hud.setCompass(yaw);
 
   if (local) {
@@ -1319,9 +1326,8 @@ function animate(): void {
         ? 1 + Math.min(Math.hypot(look.x, look.y) / 52, 1) * 0.45
         : 1;
       const sensitivity =
-        (IS_TOUCH_DEVICE
-          ? 0.0052
-          : 0.0022 * (input.isAiming() ? preferences.scope : preferences.look)) *
+        (IS_TOUCH_DEVICE ? 0.0052 : 0.0022) *
+        (input.isAiming() ? preferences.scope : preferences.look) *
         zoomScale * flickBoost;
       yaw -= look.x * sensitivity;
       pitch = clamp(
@@ -1435,7 +1441,7 @@ function animate(): void {
   remotes.updateVisuals(delta);
   grenades.update(delta);
   pickups.update(delta);
-  world.render();
+  world.render(canControl ? frameSeconds : 0);
 }
 
 function onResize(): void {

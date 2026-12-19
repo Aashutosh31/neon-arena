@@ -3,7 +3,7 @@ import {
   PLAYER_HEIGHT,
   PLAYER_RADIUS,
 } from "./constants";
-import { MAP_OBJECTS, rayBoxDistance, type MapObject } from "./map";
+import { MAP_OBJECTS, rayBoxDistance, rayMapHit, type MapObject } from "./map";
 import type { TeamId, Vec3 } from "./types";
 
 export interface CombatTarget {
@@ -106,6 +106,9 @@ export function nearestCoverDistance(
   maxRange: number,
   mapObjects: readonly MapObject[] = MAP_OBJECTS,
 ): number {
+  if (mapObjects === MAP_OBJECTS) {
+    return rayMapHit(origin, direction, maxRange)?.distance ?? maxRange;
+  }
   let nearest = maxRange;
   for (const box of mapObjects) {
     const distance = rayBoxDistance(origin, direction, box);

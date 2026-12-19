@@ -938,7 +938,8 @@ export class CombatEffects {
     direction: THREE.Vector3,
   ): void {
     if (!hit.face) {
-      this.normal.copy(direction).negate();
+      if (hit.normal) this.normal.copy(hit.normal);
+      else this.normal.copy(direction).negate();
       return;
     }
     this.normal.copy(hit.face.normal);

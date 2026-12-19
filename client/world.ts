@@ -7,6 +7,7 @@ import {
   MAP_ROOFS,
   MAP_SIDEWALKS,
   MAP_STREETLIGHTS,
+  rayMapHit,
 } from "../shared/map";
 import {
   concreteMaterial,
@@ -22,7 +23,7 @@ export interface World {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   staticMeshes: THREE.Object3D[];
-  render: () => void;
+  render: (playFrameSeconds: number) => void;
   resize: (width: number, height: number) => void;
 }
 
@@ -37,9 +38,8 @@ export function createWorld(
     powerPreference: mobile ? "low-power" : "high-performance",
     alpha: false,
   });
-  renderer.setPixelRatio(
-    Math.min(window.devicePixelRatio, mobile ? 1 : 1.5),
-  );
+  const baseRatio = Math.min(window.devicePixelRatio, mobile ? 1 : 1.5);
+  renderer.setPixelRatio(baseRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;
@@ -174,6 +174,22 @@ export function createWorld(
     mapMesh.instanceColor.needsUpdate = true;
   }
   mapMesh.computeBoundingSphere();
+  // The rendered instances are axis-aligned copies of the collision boxes.
+  // Reuse the simulation's grid instead of testing every triangle per pellet.
+  mapMesh.raycast = ({ ray, near, far }, hits) => {
+    const hit = rayMapHit(ray.origin, ray.direction, far);
+    if (!hit || hit.distance < near) return;
+    const { box, distance } = hit;
+    const point = ray.at(distance, new THREE.Vector3());
+    const x = (point.x - box.x) / box.width;
+    const y = (point.y - box.y) / box.height - 0.5;
+    const z = (point.z - box.z) / box.depth;
+    const normal = new THREE.Vector3();
+    if (Math.abs(x) >= Math.max(Math.abs(y), Math.abs(z))) normal.x = Math.sign(x);
+    else if (Math.abs(y) >= Math.abs(z)) normal.y = Math.sign(y);
+    else normal.z = Math.sign(z);
+    hits.push({ object: mapMesh, point, distance, normal });
+  };
   mapMesh.castShadow = shadows;
   mapMesh.receiveShadow = shadows;
   scene.add(mapMesh);
@@ -290,12 +306,30 @@ export function createWorld(
   addStreetGuide(scene);
   addStars(scene);
 
+  // Change only the WebGL buffer, never HUD size or pointer coordinates.
+  // Sustained thresholds avoid reallocating on occasional long frames.
+  let slowSeconds = 0;
+  let fastSeconds = 0;
+  let reduced = false;
+  function render(frame: number): void {
+    if (frame > 0 && frame < 0.2) {
+      slowSeconds = Math.max(0, slowSeconds + (frame > 0.026 ? frame : -frame * 2));
+      fastSeconds = Math.max(0, fastSeconds + (frame < 0.019 ? frame : -frame * 4));
+      if ((!reduced && slowSeconds > 2) || (reduced && fastSeconds > 12)) {
+        reduced = !reduced;
+        renderer.setPixelRatio(baseRatio * (reduced ? 0.82 : 1));
+        slowSeconds = fastSeconds = 0;
+      }
+    }
+    renderer.render(scene, camera);
+  }
+
   return {
     renderer,
     scene,
     camera,
     staticMeshes: [floorMesh, mapMesh],
-    render: () => renderer.render(scene, camera),
+    render,
     resize: (width, height) => renderer.setSize(width, height),
   };
 }

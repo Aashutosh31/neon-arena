@@ -896,17 +896,19 @@ function collisionKey(cellX: number, cellZ: number): number {
 
 function buildCollisionGrid(): void {
   for (const object of MAP_OBJECTS) {
+    // Pad each entry by the player footprint so movement needs only one
+    // ordered cell, even when the player straddles a grid boundary.
     const minCellX = Math.floor(
-      (object.x - object.width / 2) / COLLISION_CELL_SIZE,
+      (object.x - object.width / 2 - PLAYER_HALF_WIDTH) / COLLISION_CELL_SIZE,
     );
     const maxCellX = Math.floor(
-      (object.x + object.width / 2) / COLLISION_CELL_SIZE,
+      (object.x + object.width / 2 + PLAYER_HALF_WIDTH) / COLLISION_CELL_SIZE,
     );
     const minCellZ = Math.floor(
-      (object.z - object.depth / 2) / COLLISION_CELL_SIZE,
+      (object.z - object.depth / 2 - PLAYER_HALF_DEPTH) / COLLISION_CELL_SIZE,
     );
     const maxCellZ = Math.floor(
-      (object.z + object.depth / 2) / COLLISION_CELL_SIZE,
+      (object.z + object.depth / 2 + PLAYER_HALF_DEPTH) / COLLISION_CELL_SIZE,
     );
     for (let cellX = minCellX; cellX <= maxCellX; cellX += 1) {
       for (let cellZ = minCellZ; cellZ <= maxCellZ; cellZ += 1) {
@@ -923,6 +925,52 @@ function buildCollisionGrid(): void {
 }
 
 buildCollisionGrid();
+
+const EMPTY_CELL: readonly MapObject[] = [];
+export function movementCandidates(position: Vec3): readonly MapObject[] {
+  return collisionGrid.get(collisionKey(
+    Math.floor(position.x / COLLISION_CELL_SIZE),
+    Math.floor(position.z / COLLISION_CELL_SIZE),
+  )) ?? EMPTY_CELL;
+}
+
+/** Traverse only the grid cells crossed by a finite shot or sight line. */
+export function rayMapHit(origin: Vec3, direction: Vec3, range: number) {
+  const size = COLLISION_CELL_SIZE;
+  let x = Math.floor(origin.x / size);
+  let z = Math.floor(origin.z / size);
+  const sx = Math.sign(direction.x);
+  const sz = Math.sign(direction.z);
+  const dx = sx ? size / Math.abs(direction.x) : Infinity;
+  const dz = sz ? size / Math.abs(direction.z) : Infinity;
+  let tx = sx ? ((x + (sx > 0 ? 1 : 0)) * size - origin.x) / direction.x : Infinity;
+  let tz = sz ? ((z + (sz > 0 ? 1 : 0)) * size - origin.z) / direction.z : Infinity;
+  let distance = range;
+  let box: MapObject | null = null;
+  // An arena diagonal bounds traversal even for an unbounded Three.js ray.
+  const limit = 4 * Math.ceil(FLOOR_SIZE / size);
+  for (let step = 0; step < limit; step++) {
+    const cell = collisionGrid.get(collisionKey(x, z));
+    if (cell) {
+      for (const candidate of cell) {
+        const hit = rayBoxDistance(origin, direction, candidate);
+        if (hit !== null && hit < distance) {
+          distance = hit;
+          box = candidate;
+        }
+      }
+    }
+    if (Math.min(tx, tz) >= distance) break;
+    if (tx < tz) {
+      x += sx;
+      tx += dx;
+    } else {
+      z += sz;
+      tz += dz;
+    }
+  }
+  return box ? { box, distance } : null;
+}
 
 export function aabbHitsMap(
   minX: number,

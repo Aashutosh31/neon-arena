@@ -41,190 +41,6 @@ function encodeWav(samples: Float32Array): string {
   return `data:audio/wav;base64,${btoa(binary)}`;
 }
 
-interface GunshotTone {
-  duration: number;
-  bodyFrequency: number;
-  bodyDrop: number;
-  bodyDecay: number;
-  bodyLevel: number;
-  crackFrequency: number;
-  crackDrop: number;
-  crackDecay: number;
-  crackLevel: number;
-  noiseDecay: number;
-  noiseLevel: number;
-  tailFrequency: number;
-  tailLevel: number;
-  seed: number;
-}
-
-function synthGunshot(tone: GunshotTone): Float32Array {
-  const length = Math.round(SAMPLE_RATE * tone.duration);
-  const samples = new Float32Array(length);
-  let noise = 0;
-  let lastWhite = 0;
-  let seed = tone.seed;
-
-  for (let i = 0; i < length; i += 1) {
-    const t = i / SAMPLE_RATE;
-    const progress = t / tone.duration;
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-    const white = (seed / 0x7fffffff) * 2 - 1;
-    noise = noise * 0.56 + white * 0.44;
-    const bright = white - lastWhite;
-    lastWhite = white;
-
-    const body =
-      Math.sin(
-        2 * Math.PI * (tone.bodyFrequency - tone.bodyDrop * progress) * t,
-      ) * Math.exp(-tone.bodyDecay * t);
-    const crack =
-      Math.sin(
-        2 * Math.PI * (tone.crackFrequency - tone.crackDrop * progress) * t,
-      ) * Math.exp(-tone.crackDecay * t);
-    const tailTime = Math.max(0, t - 0.08);
-    const tail =
-      t > 0.08
-        ? Math.sin(2 * Math.PI * tone.tailFrequency * tailTime) *
-          Math.exp(-5.5 * tailTime) *
-          tone.tailLevel
-        : 0;
-
-    samples[i] =
-      body * tone.bodyLevel +
-      crack * tone.crackLevel +
-      bright * tone.crackLevel * 0.32 +
-      noise * Math.exp(-tone.noiseDecay * t) * tone.noiseLevel +
-      tail;
-  }
-
-  return samples;
-}
-
-const BASE_TONES = {
-  smg: {
-    duration: 0.1,
-    bodyFrequency: 195,
-    bodyDrop: 95,
-    bodyDecay: 32,
-    bodyLevel: 0.42,
-    crackFrequency: 2150,
-    crackDrop: 1250,
-    crackDecay: 55,
-    crackLevel: 0.62,
-    noiseDecay: 40,
-    noiseLevel: 0.52,
-    tailFrequency: 120,
-    tailLevel: 0.04,
-    seed: 0x1a2b3c4d,
-  },
-  rifle: {
-    duration: 0.16,
-    bodyFrequency: 125,
-    bodyDrop: 65,
-    bodyDecay: 20,
-    bodyLevel: 0.68,
-    crackFrequency: 1850,
-    crackDrop: 1150,
-    crackDecay: 38,
-    crackLevel: 0.48,
-    noiseDecay: 27,
-    noiseLevel: 0.62,
-    tailFrequency: 94,
-    tailLevel: 0.12,
-    seed: 0x1f2e3d4c,
-  },
-  shotgun: {
-    duration: 0.34,
-    bodyFrequency: 86,
-    bodyDrop: 42,
-    bodyDecay: 10,
-    bodyLevel: 1.05,
-    crackFrequency: 1450,
-    crackDrop: 950,
-    crackDecay: 24,
-    crackLevel: 0.42,
-    noiseDecay: 13,
-    noiseLevel: 0.78,
-    tailFrequency: 58,
-    tailLevel: 0.26,
-    seed: 0x2c4e6a8b,
-  },
-  dmr: {
-    duration: 0.24,
-    bodyFrequency: 112,
-    bodyDrop: 58,
-    bodyDecay: 14,
-    bodyLevel: 0.84,
-    crackFrequency: 2050,
-    crackDrop: 1350,
-    crackDecay: 33,
-    crackLevel: 0.58,
-    noiseDecay: 19,
-    noiseLevel: 0.62,
-    tailFrequency: 82,
-    tailLevel: 0.18,
-    seed: 0x3d5f7a9c,
-  },
-  lmg: {
-    duration: 0.22,
-    bodyFrequency: 96,
-    bodyDrop: 48,
-    bodyDecay: 14,
-    bodyLevel: 0.86,
-    crackFrequency: 1580,
-    crackDrop: 980,
-    crackDecay: 30,
-    crackLevel: 0.44,
-    noiseDecay: 20,
-    noiseLevel: 0.7,
-    tailFrequency: 67,
-    tailLevel: 0.2,
-    seed: 0x4e6a8c9d,
-  },
-};
-
-const SHOT_TONES: Record<Exclude<WeaponId, "sniper">, GunshotTone> = {
-  ...BASE_TONES,
-  mp5: { ...BASE_TONES.smg, bodyFrequency: 225, crackFrequency: 2460, noiseDecay: 56, seed: 505 },
-  mp40: { ...BASE_TONES.smg, duration: 0.14, bodyFrequency: 148, bodyLevel: 0.58, crackFrequency: 1660, seed: 404 },
-  ak47: { ...BASE_TONES.rifle, duration: 0.22, bodyFrequency: 102, bodyLevel: 0.82, tailLevel: 0.18, seed: 4747 },
-  groza: { ...BASE_TONES.rifle, duration: 0.13, bodyFrequency: 154, crackFrequency: 2040, noiseDecay: 34, seed: 914 },
-};
-
-function synthSniperShot(): Float32Array {
-  const duration = 0.62;
-  const length = Math.round(SAMPLE_RATE * duration);
-  const samples = new Float32Array(length);
-  let noise = 0;
-  let seed = 0x6b5f4d3c;
-
-  for (let i = 0; i < length; i += 1) {
-    const t = i / SAMPLE_RATE;
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-    const white = (seed / 0x7fffffff) * 2 - 1;
-    noise = noise * 0.67 + white * 0.33;
-    const crack = white * Math.exp(-58 * t) * 0.82;
-    const snap =
-      Math.sin(2 * Math.PI * (2350 - 1550 * (t / duration)) * t) *
-      Math.exp(-34 * t) *
-      0.5;
-    const boom =
-      Math.sin(2 * Math.PI * (108 - 56 * (t / duration)) * t) *
-      Math.exp(-7.5 * t) *
-      0.95;
-    const body = noise * Math.exp(-12 * t) * 0.55;
-    const tailTime = Math.max(0, t - 0.105);
-    const tail =
-      Math.sin(2 * Math.PI * 72 * tailTime) *
-      Math.exp(-6.2 * tailTime) *
-      (t > 0.105 ? 0.32 : 0);
-    samples[i] = crack + snap + boom + body + tail;
-  }
-
-  return samples;
-}
-
 function synthClick(frequency: number, duration: number): Float32Array {
   const length = Math.round(SAMPLE_RATE * duration);
   const samples = new Float32Array(length);
@@ -372,8 +188,9 @@ const SHOT_VOLUME: Record<WeaponId, number> = {
 };
 
 export class GameAudio {
-  private readonly localShots = new Map<WeaponId, HTMLAudioElement>();
-  private readonly remoteShots = new Map<WeaponId, HTMLAudioElement>();
+  private readonly context = typeof AudioContext === "undefined" ? null : new AudioContext();
+  private readonly shots = new Map<WeaponId, AudioBuffer>();
+  private readonly fallback = new Map<WeaponId, HTMLAudioElement>();
   private readonly hit: HTMLAudioElement;
   private readonly headshot: HTMLAudioElement;
   private readonly death: HTMLAudioElement;
@@ -387,15 +204,20 @@ export class GameAudio {
   private readonly land: HTMLAudioElement;
 
   constructor() {
-    for (const weapon of WEAPON_ORDER) {
-      const samples =
-        weapon === "sniper"
-          ? synthSniperShot()
-          : synthGunshot(SHOT_TONES[weapon]);
-      const url = encodeWav(samples);
-      const volume = SHOT_VOLUME[weapon];
-      this.localShots.set(weapon, createAudio(url, volume));
-      this.remoteShots.set(weapon, createAudio(url, volume * 0.56));
+    const ctx = this.context;
+    if (ctx) {
+      const unlock = () => {
+        if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+      };
+      document.addEventListener("pointerdown", unlock);
+      document.addEventListener("keydown", unlock);
+      for (const weapon of WEAPON_ORDER) {
+        void fetch(`/audio/${weapon}.mp3`)
+          .then(response => response.arrayBuffer())
+          .then(bytes => ctx.decodeAudioData(bytes))
+          .then(buffer => this.shots.set(weapon, buffer))
+          .catch(() => {}); // Fall back to native media playback.
+      }
     }
     this.hit = createAudio(encodeWav(synthHit()), 0.25);
     this.headshot = createAudio(encodeWav(synthHit()), 0.3);
@@ -412,22 +234,34 @@ export class GameAudio {
     this.land = createAudio(encodeWav(synthLand()), 0.3);
   }
 
-  playShoot(weapon: WeaponId): void {
-    const shot = this.localShots.get(weapon);
-    if (!shot) {
+  playShoot(weapon: WeaponId, remote = false): void {
+    const ctx = this.context;
+    const buffer = this.shots.get(weapon);
+    const volume = SHOT_VOLUME[weapon] * (remote ? 0.42 : 0.85);
+    const rate = 0.98 + Math.random() * 0.04;
+    if (ctx?.state === "running" && buffer) {
+      // Reuse decoded samples; rapid fire can overlap without seeking a player.
+      const source = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      source.buffer = buffer;
+      gain.gain.value = volume;
+      source.playbackRate.value = rate;
+      source.connect(gain).connect(ctx.destination);
+      source.start();
       return;
     }
-    shot.playbackRate = 0.96 + Math.random() * 0.08;
+    let shot = this.fallback.get(weapon);
+    if (!shot) {
+      shot = createAudio(`/audio/${weapon}.mp3`, volume);
+      this.fallback.set(weapon, shot);
+    }
+    shot.volume = volume;
+    shot.playbackRate = rate;
     this.play(shot);
   }
 
   playRemoteShoot(weapon: WeaponId): void {
-    const shot = this.remoteShots.get(weapon);
-    if (!shot) {
-      return;
-    }
-    shot.playbackRate = 0.95 + Math.random() * 0.1;
-    this.play(shot);
+    this.playShoot(weapon, true);
   }
 
   playHit(headshot = false): void {

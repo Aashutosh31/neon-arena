@@ -1,7 +1,9 @@
 import * as THREE from "three";
-import { CROUCH_HEIGHT, PLAYER_HEIGHT } from "../shared/constants";
+import { CROUCH_HEIGHT, PLAYER_HEIGHT, eyeHeightForHeight } from "../shared/constants";
+import { hasLineOfSight, rayPlayerDistance } from "../shared/combat";
 import type { PlayerState, TeamId } from "../shared/types";
 import { mergeStaticMeshes } from "./merge";
+import { rayMapHit } from "../shared/map";
 
 interface RemotePlayer {
   group: THREE.Group;
@@ -11,6 +13,9 @@ interface RemotePlayer {
   legs: [THREE.Mesh, THREE.Mesh];
   grounded: boolean;
   stridePhase: number;
+  fallTime: number;
+  landingY: number;
+  ring: THREE.Object3D;
 }
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
@@ -182,6 +187,48 @@ export class RemoteManager {
     return this.players.get(id);
   }
 
+  /** Match the operator under the reticle to its latest simulation position.
+   * No target search outside the visible hit cylinder, or through cover. */
+  alignShot(
+    origin: THREE.Vector3,
+    direction: THREE.Vector3,
+    shooter: PlayerState,
+    range: number,
+  ): void {
+    let target: RemotePlayer | undefined;
+    let distance = range;
+    for (const [id, remote] of this.players) {
+      const team = this.teams.get(remote.group)!;
+      if (remote.fallTime >= 0 || (team !== "ffa" && team === shooter.team)) continue;
+      const hit = rayPlayerDistance(origin, direction, {
+        id, team, health: 1, position: remote.group.position,
+        height: PLAYER_HEIGHT * remote.group.scale.y / 1.04,
+      });
+      if (hit && hit.distance < distance) {
+        distance = hit.distance;
+        target = remote;
+      }
+    }
+    if (!target || distance < 0.5) return;
+    const contact = origin.clone().addScaledVector(direction, distance);
+    if (!hasLineOfSight(origin, contact)) return;
+
+    // Preserve the player's aim height, including deliberate headshots.
+    const position = target.group.position;
+    const depth = Math.hypot(position.x - origin.x, position.z - origin.z) /
+      Math.max(0.001, Math.hypot(direction.x, direction.z));
+    const point = origin.clone().addScaledVector(direction, depth);
+    point.x = THREE.MathUtils.lerp(point.x, position.x, 0.55);
+    point.z = THREE.MathUtils.lerp(point.z, position.z, 0.55);
+    point.sub(position).add(target.targetPosition);
+    const eye = new THREE.Vector3().copy(shooter.position);
+    eye.y += eyeHeightForHeight(shooter.crouching ? CROUCH_HEIGHT : PLAYER_HEIGHT);
+    if (!hasLineOfSight(eye, point)) return;
+    const corrected = point.sub(eye).normalize();
+    // Cap the adjustment at three degrees; never snap the camera.
+    if (direction.dot(corrected) >= 0.99863) direction.copy(corrected);
+  }
+
   sync(players: PlayerState[], localId: string): void {
     const seen = new Set<string>();
     for (const player of players) {
@@ -200,6 +247,10 @@ export class RemoteManager {
 
   update(state: PlayerState): void {
     const remote = this.players.get(state.id) ?? this.spawn(state);
+    if (state.health > 0 && remote.fallTime >= 0) {
+      this.respawn(state);
+      return;
+    }
     remote.targetPosition.set(
       state.position.x,
       state.position.y,
@@ -237,7 +288,7 @@ export class RemoteManager {
     this.setAlive(remote, true);
   }
 
-  hide(id: string): void {
+  fall(id: string): void {
     const remote = this.players.get(id);
     if (remote) {
       this.setAlive(remote, false);
@@ -266,9 +317,24 @@ export class RemoteManager {
   }
 
   updateVisuals(delta: number): void {
-    const blend = 1 - Math.exp(-15 * delta);
+    const blend = 1 - Math.exp(-29 * delta);
     for (const remote of this.players.values()) {
       if (!remote.group.visible) continue;
+      if (remote.fallTime >= 0) {
+        remote.fallTime += delta;
+        const t = Math.min(1, remote.fallTime / 0.52);
+        const tilt = t * t * Math.PI / 2;
+        remote.group.quaternion.copy(remote.targetQuaternion);
+        remote.group.rotateX(tilt);
+        remote.group.position.y = Math.max(
+          remote.landingY,
+          remote.targetPosition.y - 12 * remote.fallTime ** 2,
+        ) + 0.31 * Math.sin(tilt);
+        remote.legs[0].rotation.x = -0.14 * t;
+        remote.legs[1].rotation.z = 0.22 * t;
+        if (remote.fallTime >= 1.65) remote.group.visible = false;
+        continue;
+      }
       const { position, quaternion } = remote.group;
       const dx = (remote.targetPosition.x - position.x) * blend;
       const dz = (remote.targetPosition.z - position.z) * blend;
@@ -389,9 +455,10 @@ export class RemoteManager {
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.03;
-    group.add(ring);
     group.scale.setScalar(1.04);
     mergeStaticMeshes(group);
+    ring.name = "team-ring";
+    group.add(ring);
     this.operators.set(team, group);
     return group;
   }
@@ -423,6 +490,9 @@ export class RemoteManager {
       legs,
       grounded: state.grounded,
       stridePhase: 0,
+      fallTime: -1,
+      landingY: 0,
+      ring: group.getObjectByName("team-ring")!,
       targetPosition: group.position.clone(),
       targetQuaternion,
       targetScaleY: 1.04,
@@ -435,9 +505,10 @@ export class RemoteManager {
   }
 
   private setAlive(remote: RemotePlayer, alive: boolean): void {
-    remote.group.visible = alive;
     const index = this.targets.indexOf(remote.group);
     if (alive) {
+      remote.fallTime = -1;
+      remote.group.visible = remote.ring.visible = true;
       if (index === -1) {
         this.targets.push(remote.group);
       }
@@ -445,6 +516,15 @@ export class RemoteManager {
     }
     if (index !== -1) {
       this.targets.splice(index, 1);
+      remote.fallTime = 0;
+      remote.ring.visible = false;
+      const { x, y, z } = remote.targetPosition;
+      const ground = rayMapHit({ x, y: y + 0.03, z }, { x: 0, y: -1, z: 0 }, y + 0.04);
+      remote.landingY = ground ? y + 0.03 - ground.distance : 0;
+    } else if (remote.fallTime < 0) {
+      // A late join may already see a dead player in its initial snapshot.
+      remote.group.visible = false;
+      remote.fallTime = 1.65;
     }
   }
 }

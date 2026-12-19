@@ -51,6 +51,15 @@ On Android, turn the phone sideways. Drag the left stick to move and drag the op
 3. Try both solo modes, a JSON ruleset round-trip, and a public queue. In a match, check right-click aiming, weapon swap/reload, Esc, and Resume.
 4. On a real Android phone, hold the stick, drag to look with a second finger and fire with a third. Switch apps while holding a control, return, and confirm nothing moves or fires until you touch it again. For LAN testing use the host computer's LAN address and serve the game on port 4173. For devices on separate networks, use the same reachable game URL connected to the same Socket.IO server. A localhost invite only works on the host device; on LAN, enter the room code manually if clipboard access is unavailable.
 
+## Shot recordings
+
+The eight local MP3s in `client/public/audio/` are trimmed, normalized, mono excerpts from [CC0](https://creativecommons.org/publicdomain/zero/1.0/) Freesound recordings. They represent weapon classes, not necessarily the exact model:
+
+- MP5 and MP40: 9 mm by [johanwestling](https://freesound.org/people/johanwestling/sounds/377789/) and [cedarstudios](https://freesound.org/people/cedarstudios/sounds/148839/).
+- AK-47: [dwightsabeast](https://freesound.org/people/dwightsabeast/sounds/395572/).
+- Groza and MK-8: automatic fire by [tgerginov](https://freesound.org/people/tgerginov/sounds/665095/) and [tgerginov](https://freesound.org/people/tgerginov/sounds/665098/).
+- M14, LR-90 and BR-12: [felix.blume](https://freesound.org/people/felix.blume/sounds/710084/), [qubodup](https://freesound.org/people/qubodup/sounds/855607/) and [klangfabrik](https://freesound.org/people/klangfabrik/sounds/233044/).
+
 ## License
 
 [MIT](LICENSE)

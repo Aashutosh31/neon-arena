@@ -303,13 +303,14 @@ export function shotSpread(
   crouching: boolean,
 ): number {
   const movement = Math.min(speed / MAX_MOVE_SPEED, 1.5);
-  const penalty = spec.category === "short" ? 0.28 : 0.62;
+  const penalty = spec.category === "short" ? 0.1 : spec.automatic ? 0.32 : 0.62;
   let spread = spec.spreadRad * (1 + movement * penalty);
+  if (grounded && spec.category === "short") spread *= 0.65;
   if (aiming) {
     spread *= spec.adsSpreadMultiplier;
-    // A settled sight follows the reticle. Pellets still form a cone.
+    // Keep the reticle accurate through a strafe; pellets still form a cone.
     if (grounded && spec.pellets === 1) {
-      spread *= Math.min(1, Math.max(0, (speed - 0.25) / (MAX_MOVE_SPEED - 0.25)));
+      spread *= 0.25 * Math.min(1, Math.max(0, (speed - 0.25) / (MAX_MOVE_SPEED - 0.25)));
     }
   }
   return spread * (grounded ? 1 : 1.85) * (crouching ? 0.72 : 1);
