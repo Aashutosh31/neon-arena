@@ -26,6 +26,7 @@ test("private room capacity, readiness, bot fill, results, and rematch", { timeo
   const listener = createServer().listen(0);
   await once(listener, "listening");
   const address = listener.address();
+  const origin = "https://neon-arena-battle.vercel.app";
   assert(address && typeof address !== "string");
   await new Promise<void>((resolve) => listener.close(() => resolve()));
   const server = spawn(process.execPath, [
@@ -36,15 +37,23 @@ test("private room capacity, readiness, bot fill, results, and rematch", { timeo
      process.on("message", (advance) => { offset += advance; });
      await import("./server/index.ts");`,
   ], {
-    env: { ...process.env, PORT: String(address.port), SERVE_CLIENT: "false", CORS_ORIGIN: "*" },
+    env: {
+      ...process.env, PORT: String(address.port), SERVE_CLIENT: "false",
+      CORS_ORIGIN: `${origin}/`, CORS_ORIGIN_REGEX: "",
+    },
     stdio: ["ignore", "pipe", "inherit", "ipc"],
   });
   t.after(() => server.kill());
   await once(server.stdout!, "data");
 
+  const handshake = `http://127.0.0.1:${address.port}/socket.io/?EIO=4&transport=polling`;
+  const rejected = await fetch(handshake, { headers: { Origin: `${origin}.example.org` } });
+  assert.equal(rejected.ok, false);
+
   const connect = async (): Promise<Client> => {
     const client: Client = io(`http://127.0.0.1:${address.port}`, {
       reconnection: false,
+      extraHeaders: { Origin: origin },
       forceNew: true,
     });
     t.after(() => client.disconnect());

@@ -15,6 +15,6 @@ services:
       - key: SERVE_CLIENT
         value: "false"
       - key: CORS_ORIGIN
-        sync: false
+        value: https://neon-arena-battle.vercel.app
       - key: CORS_ORIGIN_REGEX
         sync: false

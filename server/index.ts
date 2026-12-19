@@ -55,7 +55,8 @@ const serveClient =
 
 const allowedOrigins = (process.env.CORS_ORIGIN ?? "*")
   .split(",")
-  .map((origin) => origin.trim())
+  // Browser Origin headers omit the trailing slash of a copied site URL.
+  .map((origin) => origin.trim().replace(/\/$/, ""))
   .filter(Boolean);
 const allowAllOrigins = allowedOrigins.includes("*");
 if (process.env.NODE_ENV === "production" && allowAllOrigins) {

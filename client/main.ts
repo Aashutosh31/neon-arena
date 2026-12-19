@@ -95,6 +95,7 @@ let searchMode: GameMode | null = null;
 let friendsOpen = false;
 let roomState: RoomState | null = null;
 let roomRequest: RoomAction | null = null;
+let roomConnectTimer: number | undefined;
 let currentState: GameStatePayload | null = null;
 let yaw = 0;
 let pitch = 0;
@@ -374,6 +375,7 @@ function ensureSocket(): GameSocket {
   }
   const client = io(SERVER_URL, {
     transports: ["websocket", "polling"],
+    tryAllTransports: true,
   }) as GameSocket;
   socket = client;
   bindSocket(client);
@@ -395,6 +397,14 @@ function sendRoomAction(action: RoomAction): void {
     emitRoomAction(client);
   } else {
     roomPanel.message("Connecting to the room server…");
+    // Allow a sleeping backend to start. Only retry the handshake, never
+    // replay a create/join after it has reached the server.
+    roomConnectTimer = window.setTimeout(() => {
+      if (socket !== client || roomRequest !== action || client.connected) return;
+      socket = null;
+      client.disconnect();
+      failRoomAction("Could not connect to the room server. Try again or return to the menu.");
+    }, 75000);
   }
 }
 
@@ -429,7 +439,10 @@ function bindSocket(client: GameSocket): void {
       return;
     }
     hud.setConnection("ONLINE");
-    if (friendsOpen) emitRoomAction(client);
+    if (friendsOpen) {
+      window.clearTimeout(roomConnectTimer);
+      emitRoomAction(client);
+    }
     if (searchMode && !active) {
       joinQueue(searchMode);
     }
@@ -441,8 +454,12 @@ function bindSocket(client: GameSocket): void {
     }
     hud.setConnection("OFFLINE");
     if (friendsOpen && roomRequest) {
-      client.disconnect();
-      failRoomAction("Room server unreachable. Try again, or play solo.");
+      if (client.active) {
+        roomPanel.message("Waiting for the room server… Retrying automatically for up to 75 seconds.");
+      } else {
+        window.clearTimeout(roomConnectTimer);
+        failRoomAction("Room connection refused. Try again or return to the menu.");
+      }
     }
     if (searchMode && !active) {
       hud.updateSearching("SERVER UNREACHABLE — RETRYING...");
@@ -1099,6 +1116,7 @@ function cancelSearch(): void {
 }
 
 function leaveToMenu(): void {
+  window.clearTimeout(roomConnectTimer);
   const previous = socket;
   socket = null;
   searchMode = null;
