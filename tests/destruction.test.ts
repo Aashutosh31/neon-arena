@@ -112,7 +112,31 @@ test("light concrete hits once, uses armor, and leaves settled rubble safe", () 
   assert.equal(victim.health, remaining);
 });
 
-test("a delayed roof crushes an armored opponent, credits the thrower and allows escape", () => {
+test("a grenade hits both teams and the thrower but only scores enemy kills", () => {
+  const hits: string[] = [];
+  const game = new GameSimulation("tdm", undefined, {
+    onHit: (_owner, target) => hits.push(target),
+  });
+  assert.equal(game.rules.friendlyFire, false);
+  game.addPlayer("owner", "Owner", "alpha");
+  game.addPlayer("ally", "Ally", "alpha");
+  game.addPlayer("enemy", "Enemy", "bravo");
+  game.addPlayer("safe", "Safe", "bravo");
+  game.start(10000);
+  const players = game["players"];
+  players.get("owner")!.position = { x: 0, y: 0, z: 60 };
+  players.get("ally")!.position = { x: 2, y: 0, z: 60 };
+  players.get("enemy")!.position = { x: -2, y: 0, z: 60 };
+  game.throwGrenade("owner", { x: 0, y: -1, z: 0 }, 10000);
+  game.update(10000 + GRENADE_FUSE_MS);
+  for (const id of ["owner", "ally", "enemy"]) assert.equal(game.getPlayer(id)!.health, 0);
+  assert.equal(game.getPlayer("safe")!.health, 200);
+  assert.equal(game.getPlayer("owner")!.kills, 1);
+  assert.equal(game.getState().scores.alpha, 1);
+  assert.deepEqual(hits, ["enemy"]);
+});
+
+test("a delayed roof crushes both teams, credits only enemy kills and allows escape", () => {
   const deaths: string[] = [];
   const game = new GameSimulation("tdm", undefined, {
     onKilled: (source, target, _headshot, _at, _weapon, crushed) => {
@@ -142,10 +166,10 @@ test("a delayed roof crushes an armored opponent, credits the thrower and allows
   runner.position.z += 12;
   game.update(14000);
   assert.equal(victim.health, 0);
-  assert.equal(ally.health, 200);
+  assert.equal(ally.health, 0);
   assert.equal(runner.health, 200);
   assert.equal(game.getState(14000).scores.alpha, 1);
-  assert.deepEqual(deaths, ["owner:victim"]);
+  assert.deepEqual(deaths, ["owner:victim", "null:ally"]);
   game.update(17500);
   assert.equal(victim.health, 200);
 });

@@ -55,7 +55,7 @@ On Android, turn the phone sideways. Drag the left stick to move and drag the op
 
 Throw with **G** or the touch grenade button. A close blast opens a breach; cracked sections can fall a moment later. Window and door headers lose support when both neighbors fall. Losing 40% of exterior supporting wall length destabilizes the playable roof. Players on it fall when it gives way.
 
-Dodge falling concrete: smaller chunks damage health and armor, while heavy sections and roof slabs crush players instantly, even at full armor. Friendly-fire settings apply. Settled rubble is harmless. Damage resets each round.
+Dodge falling concrete: smaller chunks damage health and armor, while heavy sections and roof slabs crush players instantly, even at full armor. Grenades and falling concrete always affect everyone, including teammates and the thrower. Only enemy kills from these hazards earn points. The friendly-fire setting applies to guns. Settled rubble is harmless. Damage resets each round.
 
 ## Shot recordings
 

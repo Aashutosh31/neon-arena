@@ -736,20 +736,7 @@ export class GameSimulation {
     }
 
     this.destruction.impacts(now, this.players, (victim, ownerId, damage, heavy) => {
-      const owner = this.players.get(ownerId) ?? null;
-      const teammate = owner && owner !== victim && owner.team !== "ffa" && owner.team === victim.team;
-      if (teammate && !this.rules.friendlyFire) return;
-      const before = victim.health;
-      if (heavy) {
-        victim.health = 0;
-        victim.armor = 0;
-      } else {
-        applyDamage(victim, damage * this.rules.damageMultiplier);
-      }
-      if (owner && owner !== victim) {
-        this.events.onHit?.(owner.id, victim.id, Math.round(before - victim.health), false);
-      }
-      if (!victim.health) this.killPlayer(teammate ? null : owner, victim, false, now, null, true);
+      this.damageFromHazard(victim, ownerId, damage, now, heavy ? "slab" : "debris");
     });
     this.updateGrenades(now);
     this.updatePickups(now);
@@ -849,6 +836,29 @@ export class GameSimulation {
     }
   }
 
+  private damageFromHazard(
+    victim: SimPlayer, ownerId: string, damage: number, now: number,
+    cause: "grenade" | "slab" | "debris",
+  ): void {
+    // Blasts and concrete hurt everyone. Only enemy hits award credit.
+    const owner = this.players.get(ownerId);
+    const attacker = owner && owner !== victim &&
+      (owner.team === "ffa" || owner.team !== victim.team) ? owner : null;
+    const before = victim.health;
+    if (cause === "slab") {
+      victim.health = 0;
+      victim.armor = 0;
+    } else {
+      applyDamage(victim, damage * this.rules.damageMultiplier);
+    }
+    if (attacker) {
+      this.events.onHit?.(attacker.id, victim.id, Math.round(before - victim.health), false);
+    }
+    if (victim.health <= 0) {
+      this.killPlayer(attacker, victim, false, now, null, cause !== "grenade");
+    }
+  }
+
   private explodeGrenade(grenade: SimGrenade, now: number): void {
     this.events.onGrenadeExploded?.({
       id: grenade.id,
@@ -856,18 +866,8 @@ export class GameSimulation {
       radius: GRENADE_RADIUS,
     });
 
-    const owner = this.players.get(grenade.ownerId) ?? null;
     for (const victim of this.players.values()) {
       if (victim.health <= 0) {
-        continue;
-      }
-      if (
-        owner &&
-        owner.team !== "ffa" &&
-        victim.id !== owner.id &&
-        victim.team === owner.team &&
-        !this.rules.friendlyFire
-      ) {
         continue;
       }
 
@@ -891,15 +891,7 @@ export class GameSimulation {
       ) {
         falloff = 0.8;
       }
-      const damage =
-        GRENADE_MAX_DAMAGE * falloff * this.rules.damageMultiplier;
-      const dealt = Math.round(applyDamage(victim, damage));
-      if (owner) {
-        this.events.onHit?.(owner.id, victim.id, dealt, false);
-      }
-      if (victim.health <= 0) {
-        this.killPlayer(owner, victim, false, now, null);
-      }
+      this.damageFromHazard(victim, grenade.ownerId, GRENADE_MAX_DAMAGE * falloff, now, "grenade");
     }
     // Evaluate protection against the intact wall before opening a breach.
     if (this.mapObjects === this.destruction.removed) {
