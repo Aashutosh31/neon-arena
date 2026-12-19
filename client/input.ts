@@ -9,6 +9,7 @@ export const IS_TOUCH_DEVICE =
 export class InputManager {
   private readonly keys = new Set<string>();
   private shooting = false;
+  private fireTap = false;
   private aiming = false;
   private crouching = false;
   private enabled = false;
@@ -39,8 +40,6 @@ export class InputManager {
     document.querySelector<HTMLButtonElement>("#touch-crouch");
   private readonly reloadButton =
     document.querySelector<HTMLButtonElement>("#touch-reload");
-  private readonly switchButton =
-    document.querySelector<HTMLButtonElement>("#touch-switch");
   private readonly scopeButton =
     document.querySelector<HTMLButtonElement>("#touch-scope");
   private readonly turnButton =
@@ -54,10 +53,7 @@ export class InputManager {
   private lookPointer: number | null = null;
   private lookLastX = 0;
   private lookLastY = 0;
-  private lookTapAt = 0;
-  private lookTapX = 0;
-  private lookTapY = 0;
-  private lookTapMoved = false;
+  private moveBounds?: DOMRect;
   private quickTurnRequested = false;
   private jumpUntil = 0;
   private readonly resetHolds: (() => void)[] = [];
@@ -85,9 +81,11 @@ export class InputManager {
 
     this.bindHold(this.fireButton, (held) => {
       this.shooting = held;
-    });
-    this.bindHold(this.adsButton, (held) => {
-      this.aiming = held;
+      if (held) this.fireTap = true;
+    }, true);
+    this.bindPress(this.adsButton, () => {
+      this.aiming = !this.aiming;
+      this.adsButton?.setAttribute("aria-pressed", String(this.aiming));
     });
     this.bindHold(this.crouchButton, (held) => {
       this.crouching = held;
@@ -98,9 +96,17 @@ export class InputManager {
     this.bindPress(this.reloadButton, () => {
       this.reloadRequested = true;
     });
-    this.bindPress(this.switchButton, () => {
-      this.switchRequested = true;
-    });
+    if (IS_TOUCH_DEVICE) {
+      document.querySelector("#weapon-slots")?.addEventListener("pointerdown", (event) => {
+        if (!this.enabled || !(event.target instanceof Element)) return;
+        const slot = event.target.closest<HTMLElement>("[data-weapon]");
+        const weapon = WEAPON_ORDER.find(id => id === slot?.dataset.weapon);
+        if (weapon) {
+          event.preventDefault();
+          this.weaponSlotRequested = weapon;
+        }
+      });
+    }
     this.bindPress(this.scopeButton, () => {
       this.scopeRequested = true;
     });
@@ -228,6 +234,7 @@ export class InputManager {
       return;
     }
     this.movePointer = event.pointerId;
+    this.moveBounds = this.moveBase?.getBoundingClientRect();
     this.moveBase?.setPointerCapture(event.pointerId);
     this.updateMove(event);
   };
@@ -252,10 +259,10 @@ export class InputManager {
   };
 
   private updateMove(event: PointerEvent): void {
-    if (!this.moveBase) {
+    if (!this.moveBounds) {
       return;
     }
-    const rect = this.moveBase.getBoundingClientRect();
+    const rect = this.moveBounds;
     const radius = rect.width * 0.42;
     const centerX = rect.left + rect.width / 2;
     const centerY = rect.top + rect.height / 2;
@@ -277,27 +284,7 @@ export class InputManager {
     if (!this.enabled || this.lookPointer !== null) {
       return;
     }
-    if (event.pointerType === "touch") {
-      const now = performance.now();
-      const distance = Math.hypot(
-        event.clientX - this.lookTapX,
-        event.clientY - this.lookTapY,
-      );
-      if (
-        this.lookTapAt > 0 &&
-        now - this.lookTapAt <= 300 &&
-        !this.lookTapMoved &&
-        distance <= 44
-      ) {
-        this.quickTurnRequested = true;
-        this.lookTapAt = 0;
-      } else {
-        this.lookTapAt = now;
-        this.lookTapX = event.clientX;
-        this.lookTapY = event.clientY;
-        this.lookTapMoved = false;
-      }
-    }
+    // Repeated thumb swipes should never trigger a 180° turn. Use TURN.
     this.lookPointer = event.pointerId;
     this.lookLastX = event.clientX;
     this.lookLastY = event.clientY;
@@ -307,14 +294,6 @@ export class InputManager {
   private onLookMove = (event: PointerEvent): void => {
     if (event.pointerId !== this.lookPointer) {
       return;
-    }
-    if (
-      Math.hypot(
-        event.clientX - this.lookTapX,
-        event.clientY - this.lookTapY,
-      ) > 12
-    ) {
-      this.lookTapMoved = true;
     }
     this.lookX += event.clientX - this.lookLastX;
     this.lookY += event.clientY - this.lookLastY;
@@ -332,11 +311,13 @@ export class InputManager {
   private bindHold(
     element: HTMLElement | null,
     setter: (held: boolean) => void,
+    dragToAim = false,
   ): void {
     if (!element) {
       return;
     }
     let pointer: number | null = null;
+    let x = 0, y = 0;
     const reset = (): void => {
       const id = pointer;
       pointer = null;
@@ -352,15 +333,29 @@ export class InputManager {
       event.stopPropagation();
       element.setPointerCapture(event.pointerId);
       pointer = event.pointerId;
+      x = event.clientX;
+      y = event.clientY;
       setter(true);
     };
     const release = (event: PointerEvent): void => {
       if (event.pointerId !== pointer) return;
+      if (dragToAim && event.type === "pointercancel") this.fireTap = false;
       event.preventDefault();
       event.stopPropagation();
       reset();
     };
     element.addEventListener("pointerdown", press);
+    if (dragToAim) {
+      element.addEventListener("pointermove", (event) => {
+        if (event.pointerId !== pointer) return;
+        if (this.lookPointer === null) {
+          this.lookX += event.clientX - x;
+          this.lookY += event.clientY - y;
+        }
+        x = event.clientX;
+        y = event.clientY;
+      });
+    }
     element.addEventListener("pointerup", release);
     element.addEventListener("pointercancel", release);
     element.addEventListener("lostpointercapture", release);
@@ -400,8 +395,11 @@ export class InputManager {
     return this.keys.has("Space") || performance.now() < this.jumpUntil;
   }
 
-  isShooting(): boolean {
-    return this.shooting;
+  consumeFire(): boolean {
+    // Short taps can start and finish between two mobile frames.
+    const active = this.shooting || this.fireTap;
+    this.fireTap = false;
+    return active;
   }
 
   isAiming(): boolean {
@@ -477,7 +475,9 @@ export class InputManager {
     this.keys.clear();
     this.jumpUntil = 0;
     this.shooting = false;
+    this.fireTap = false;
     this.aiming = false;
+    this.adsButton?.setAttribute("aria-pressed", "false");
     this.crouching = false;
     this.moveX = 0;
     this.moveY = 0;
@@ -492,8 +492,7 @@ export class InputManager {
     this.movePointer = null;
     this.lookPointer = null;
     for (const reset of this.resetHolds) reset();
-    this.lookTapAt = 0;
-    this.lookTapMoved = false;
+    this.moveBounds = undefined;
     this.quickTurnRequested = false;
     this.reloadRequested = false;
     this.switchRequested = false;

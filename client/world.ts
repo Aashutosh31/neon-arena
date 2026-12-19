@@ -326,9 +326,9 @@ export function createWorld(
     if (frame > 0 && frame < 0.2) {
       slowSeconds = Math.max(0, slowSeconds + (frame > 0.026 ? frame : -frame * 2));
       fastSeconds = Math.max(0, fastSeconds + (frame < 0.019 ? frame : -frame * 4));
-      if ((!reduced && slowSeconds > 2) || (reduced && fastSeconds > 12)) {
+      if ((!reduced && slowSeconds > (mobile ? 1 : 2)) || (reduced && fastSeconds > 12)) {
         reduced = !reduced;
-        renderer.setPixelRatio(baseRatio * (reduced ? 0.82 : 1));
+        renderer.setPixelRatio(baseRatio * (reduced ? (mobile ? 0.75 : 0.82) : 1));
         slowSeconds = fastSeconds = 0;
       }
     }

@@ -42,7 +42,11 @@ Private rooms and public matches are hosted in memory. No account is needed. A d
 | G / H | Grenade / medkit |
 | Esc | Release mouse and pause |
 
-On Android, turn the phone sideways. Drag the left stick to move and drag the open play area to look. The action buttons work alongside both touches. Returning after an app switch requires pressing **Resume**. Use **Controls & display** in the main menu to set separate normal/scoped mouse sensitivity, toggle extra effects, or show diagnostics. The map uses emissive accents without a bloom pass; turning extra effects off skips smoke, casings, and extra impact particles while retaining tracers and hit markers. Diagnostics show local frame interval, round-trip ping and observed snapshot cadence; they do not measure input-to-hit latency.
+On mobile, turn the phone sideways. Drag the left stick to move. Tap **AIM** on the left to scope in or out; **ZOOM** cycles magnification on supported weapons. Drag the open play area to look, or hold and drag **FIRE** to track while shooting. Tap any gun icon across the top to equip it. Use **TURN** for a 180° turn. Returning after an app switch requires pressing **Resume**.
+
+Open **Custom HUD** from **Controls & display** or the pause menu. Drag the stick, individual controls or the weapon strip. Select an item to change its size and opacity. **Save** stores the layout on this device; **Reset** previews the defaults and **Cancel** discards edits.
+
+Use **Controls & display** to set separate normal/scoped sensitivity, toggle extra effects, or show diagnostics. The map uses emissive accents without a bloom pass; turning extra effects off skips smoke, casings, and extra impact particles while retaining tracers and hit markers. Diagnostics show local frame interval, round-trip ping and observed snapshot cadence; they do not measure input-to-hit latency.
 
 ## Manual playtest
 

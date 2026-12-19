@@ -39,6 +39,7 @@ import { bindPreferences } from "./preferences";
 import { RemoteManager } from "./remotes";
 import { RoomPanel } from "./rooms";
 import { createWorld } from "./world";
+import { setupTouchHud } from "./touchHud";
 
 type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -72,6 +73,7 @@ const hud = new Hud();
 const input = new InputManager();
 const roomPanel = new RoomPanel();
 const preferences = bindPreferences(IS_TOUCH_DEVICE);
+const touchHud = IS_TOUCH_DEVICE ? setupTouchHud() : null;
 const diagnostics = document.querySelector<HTMLOutputElement>("#diagnostics")!;
 const arenaFeedback = document.querySelector<HTMLDivElement>("#arena-feedback")!;
 
@@ -156,6 +158,7 @@ function updateViewportMode(): void {
     return;
   }
   const portrait = window.innerHeight > window.innerWidth;
+  if (portrait) input.clear();
   document.body.classList.toggle("portrait", portrait);
   document.body.classList.toggle("landscape", !portrait);
 }
@@ -240,6 +243,7 @@ function createOfflineEvents(): GameEvents {
         crushed,
       );
       if (victimId === playerId) {
+        if (IS_TOUCH_DEVICE) input.setEnabled(false);
         dead = true;
         respawnAt = nextRespawnAt;
         hud.showDeath({
@@ -549,6 +553,7 @@ function bindSocket(client: GameSocket): void {
       payload.crushed,
     );
     if (payload.playerId === playerId) {
+      if (IS_TOUCH_DEVICE) input.setEnabled(false);
       dead = true;
       respawnAt = payload.respawnAt;
       hud.showDeath({
@@ -680,6 +685,7 @@ function syncState(
   if (payload.matchOver) {
     if (!matchOver) {
       matchOver = true;
+      touchHud?.close();
       paused = false;
       dead = false;
       hud.hidePause();
@@ -716,6 +722,7 @@ function syncState(
 
   if (local.health <= 0) {
     if (!dead && !matchOver) {
+      if (IS_TOUCH_DEVICE) input.setEnabled(false);
       dead = true;
       respawnAt = Date.now() + 3000;
       hud.showDeath();
@@ -775,7 +782,7 @@ function handleLocalRespawn(player: PlayerState): void {
   resetScopeIndex(player.weapon);
   if (!matchOver) {
     audio.playSpawn();
-    input.setEnabled(hasGameInput());
+    input.setEnabled(!paused && hasGameInput());
   }
 }
 
@@ -802,6 +809,7 @@ function handleMatchOver(
     };
   }
   matchOver = true;
+  touchHud?.close();
   paused = false;
   dead = false;
   hud.hidePause();
@@ -1072,13 +1080,13 @@ function pauseGame(): void {
 }
 
 function resumeGame(): void {
-  if (!active) {
+  if (!active || document.body.classList.contains("editing-hud")) {
     return;
   }
   paused = false;
   hud.hidePause();
   if (!matchOver) {
-    input.setEnabled(hasGameInput());
+    input.setEnabled(!dead && hasGameInput());
     requestPointerLock();
   }
 }
@@ -1110,6 +1118,7 @@ function leaveToMenu(): void {
 }
 
 function resetSession(): void {
+  touchHud?.close();
   active = false;
   online = false;
   paused = false;
@@ -1330,13 +1339,10 @@ function animate(): void {
     frameLookY = look.y;
     if (look.x !== 0 || look.y !== 0) {
       const zoomScale = Math.min(1, Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / baseViewSize);
-      const flickBoost = IS_TOUCH_DEVICE
-        ? 1 + Math.min(Math.hypot(look.x, look.y) / 52, 1) * 0.45
-        : 1;
       const sensitivity =
         (IS_TOUCH_DEVICE ? 0.0052 : 0.0022) *
         (input.isAiming() ? preferences.scope : preferences.look) *
-        zoomScale * flickBoost;
+        zoomScale;
       yaw -= look.x * sensitivity;
       pitch = clamp(
         pitch - look.y * sensitivity,
@@ -1366,7 +1372,7 @@ function animate(): void {
       sendInput(now);
     }
 
-    const shooting = input.isShooting();
+    const shooting = input.consumeFire();
     const local = localState();
     const spec = WEAPONS[lastWeapon];
     const canFire =
@@ -1449,7 +1455,7 @@ function animate(): void {
   remotes.updateVisuals(delta);
   grenades.update(delta);
   world.damage.update();
-  pickups.update(delta);
+  pickups.update(delta, IS_TOUCH_DEVICE ? camera.position : undefined);
   world.render(canControl ? frameSeconds : 0);
 }
 

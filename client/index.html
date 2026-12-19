@@ -210,6 +210,7 @@
           <button id="resume-button" class="primary-button" type="button">
             RESUME
           </button>
+          <button class="ghost-button edit-hud" type="button">CUSTOM HUD</button>
           <button id="leave-button" class="ghost-button" type="button">
             LEAVE MATCH
           </button>
@@ -259,8 +260,8 @@
           <div class="controls-hint touch-hint">
             <span>LEFT STICK MOVE</span>
             <span>DRAG TO LOOK</span>
-            <span>180° TURN BUTTON</span>
-            <span>FIRE / ADS / JUMP</span>
+            <span>TAP AIM TO TOGGLE</span>
+            <span>HOLD &amp; DRAG FIRE</span>
           </div>
 
           <div class="mod-wrap">
@@ -416,7 +417,8 @@
           </p>
           <details id="control-settings">
             <summary>Controls &amp; display</summary>
-            <label>Mouse sensitivity <input id="setting-look" type="number" min="0.25" max="3" step="0.05" /></label>
+            <button class="ghost-button edit-hud" type="button">CUSTOM HUD</button>
+            <label>Look sensitivity <input id="setting-look" type="number" min="0.25" max="3" step="0.05" /></label>
             <label>Scoped sensitivity <input id="setting-scope" type="number" min="0.25" max="3" step="0.05" /></label>
             <label><input id="setting-effects" type="checkbox" /> Extra combat effects</label>
             <label><input id="setting-diagnostics" type="checkbox" /> Show local diagnostics</label>
@@ -509,19 +511,6 @@
           </svg>
         </button>
         <button
-          id="touch-switch"
-          data-label="SWAP"
-          class="touch-button weapon"
-          type="button"
-          aria-label="Switch weapon"
-          title="Switch weapon"
-        >
-          <svg class="touch-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 8h14M14 4l4 4-4 4" />
-            <path d="M20 16H6M10 12l-4 4 4 4" />
-          </svg>
-        </button>
-        <button
           id="touch-crouch"
           data-label="DUCK"
           class="touch-button weapon"
@@ -565,15 +554,17 @@
       <div class="touch-combat" aria-label="Combat controls">
         <button
           id="touch-ads"
+          aria-pressed="false"
           data-label="AIM"
           class="touch-button combat"
           type="button"
-          aria-label="Aim down sights"
-          title="Aim down sights"
+          aria-label="Toggle aim down sights"
+          title="Tap to toggle aim"
         >
           <svg class="touch-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6S2.5 12 2.5 12Z" />
-            <circle cx="12" cy="12" r="2.6" />
+            <circle cx="12" cy="12" r="8" />
+            <path d="M12 1v7m0 8v7M1 12h7m8 0h7" />
+            <circle cx="12" cy="12" r="1" />
           </svg>
         </button>
         <button
@@ -605,6 +596,14 @@
       </div>
     </div>
 
+    <section id="hud-editor" hidden aria-label="Customize touch controls">
+      <button type="button" id="hud-shift" aria-label="Move editing toolbar"><strong id="hud-selected">CUSTOM HUD</strong><small>↕ Move bar</small></button>
+      <label>Size <input type="range" id="hud-size" min="80" max="150" step="5" /></label>
+      <label>Opacity <input type="range" id="hud-opacity" min="35" max="100" step="5" /></label>
+      <button id="hud-reset" type="button">Reset</button>
+      <button id="hud-cancel" type="button">Cancel</button>
+      <button id="hud-save" type="button">Save</button>
+    </section>
     <script type="module" src="/main.ts"></script>
   </body>
 </html>

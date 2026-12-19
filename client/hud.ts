@@ -22,6 +22,8 @@ import {
   WEAPONS,
   WEAPON_ORDER,
 } from "../shared/weapons";
+import { IS_TOUCH_DEVICE } from "./input";
+import { weaponIcon } from "./touchHud";
 
 function byId<T extends HTMLElement>(id: string): T | null {
   return document.getElementById(id) as T | null;
@@ -89,6 +91,7 @@ export class Hud {
     byId<HTMLButtonElement>("touch-medkit");
   private readonly touchGrenade =
     byId<HTMLButtonElement>("touch-grenade");
+  private readonly zoomButton = byId<HTMLButtonElement>("touch-scope");
   private readonly touchMedkitCount =
     byId<HTMLSpanElement>("touch-medkit-count");
   private readonly touchGrenadeCount =
@@ -134,6 +137,10 @@ export class Hud {
   private readonly modFile = byId<HTMLInputElement>("mod-file");
 
   private health = MAX_HEALTH;
+  private lastArmor = -1;
+  private lastMedkits = -1;
+  private lastGrenades = -1;
+  private healthInitialized = false;
   private lastTimerText = "";
   private lastTimerLow = false;
   private scoreboardSignature = "";
@@ -242,6 +249,8 @@ export class Hud {
 
   setHealth(health: number): void {
     const clamped = Math.max(0, Math.min(MAX_HEALTH, Math.round(health)));
+    if (this.healthInitialized && clamped === this.health) return;
+    this.healthInitialized = true;
     if (clamped < this.health && this.health > 0) {
       this.flashDamage();
     }
@@ -257,6 +266,8 @@ export class Hud {
 
   setArmor(armor: number): void {
     const clamped = Math.max(0, Math.min(MAX_ARMOR, Math.round(armor)));
+    if (this.lastArmor === clamped) return;
+    this.lastArmor = clamped;
     if (this.armorFill) {
       this.armorFill.style.width = `${(clamped / MAX_ARMOR) * 100}%`;
     }
@@ -267,6 +278,9 @@ export class Hud {
   }
 
   updateUtilities(medkits: number, grenades: number): void {
+    if (medkits === this.lastMedkits && grenades === this.lastGrenades) return;
+    this.lastMedkits = medkits;
+    this.lastGrenades = grenades;
     if (this.medkitCount) {
       this.medkitCount.textContent = `MEDKIT ${medkits} · H`;
       this.medkitCount.classList.toggle("utility-empty", medkits <= 0);
@@ -314,7 +328,7 @@ export class Hud {
   updateMinimap(state: GameStatePayload, localId: string): void {
     const now = performance.now();
     if (now < this.nextMinimapUpdate) return;
-    this.nextMinimapUpdate = now + 48;
+    this.nextMinimapUpdate = now + (IS_TOUCH_DEVICE ? 75 : 48);
     const canvas = this.minimap;
     const base = this.minimapBase;
     if (!canvas || !base) {
@@ -460,7 +474,7 @@ export class Hud {
   }
 
   updateScoreboard(players: PlayerState[], localId: string): void {
-    if (!this.scoreboardRows) {
+    if (IS_TOUCH_DEVICE || !this.scoreboardRows) {
       return;
     }
     const sorted = [...players].sort(
@@ -553,6 +567,7 @@ export class Hud {
     if (this.weaponSlots && weaponChanged) {
       for (const child of this.weaponSlots.children) {
         const element = child as HTMLElement;
+        element.setAttribute("aria-pressed", String(element.dataset.weapon === weapon));
         element.classList.toggle(
           "active",
           element.dataset.weapon === weapon,
@@ -582,6 +597,7 @@ export class Hud {
     zoomLabel = "",
     canCycle = false,
   ): void {
+    if (IS_TOUCH_DEVICE) this.zoomButton?.classList.toggle("available", aiming && canCycle);
     this.crosshair?.classList.toggle("ads", aiming);
     this.crosshair?.classList.toggle("hidden", optic !== undefined);
     this.scope?.classList.toggle("visible", optic !== undefined);
@@ -919,11 +935,15 @@ export class Hud {
       const name = document.createElement("strong");
       name.textContent = spec.shortName;
       copy.append(label, name);
-      button.append(number, copy);
-      button.addEventListener("click", (event) => {
-        event.stopPropagation();
-        onSelect(weapon);
-      });
+      if (IS_TOUCH_DEVICE) {
+        button.append(weaponIcon(weapon), name);
+      } else {
+        button.append(number, copy);
+        button.addEventListener("click", (event) => {
+          event.stopPropagation();
+          onSelect(weapon);
+        });
+      }
       fragment.append(button);
     }
     this.weaponSlots.replaceChildren(fragment);

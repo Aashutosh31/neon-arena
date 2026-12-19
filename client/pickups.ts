@@ -48,6 +48,7 @@ const RING_GEOMETRY = new THREE.RingGeometry(0.38, 0.5, 24);
 
 interface PickupVisual {
   group: THREE.Group;
+  available: boolean;
   baseY: number;
   phase: number;
 }
@@ -68,7 +69,7 @@ export class PickupManager {
       seen.add(state.id);
       const visual =
         this.pickups.get(state.id) ?? this.create(state);
-      visual.group.visible = state.available;
+      visual.available = state.available;
       visual.baseY = state.position.y;
     }
     for (const id of [...this.pickups.keys()]) {
@@ -82,9 +83,13 @@ export class PickupManager {
     }
   }
 
-  update(delta: number): void {
+  update(delta: number, mobileView?: THREE.Vector3): void {
     this.elapsed += delta;
     for (const pickup of this.pickups.values()) {
+      // Tiny distant pickups remain marked on the minimap. Skip rendering
+      // their individual parts and rings beyond mobile interaction range.
+      pickup.group.visible = pickup.available && (!mobileView ||
+        pickup.group.position.distanceToSquared(mobileView) < 40 * 40);
       if (!pickup.group.visible) {
         continue;
       }
@@ -158,6 +163,7 @@ export class PickupManager {
     this.scene.add(group);
     const visual = {
       group,
+      available: state.available,
       baseY: state.position.y,
       phase: Math.random() * Math.PI * 2,
     };
