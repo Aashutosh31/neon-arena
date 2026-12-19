@@ -29,6 +29,8 @@ export interface RoofSpec {
 }
 
 export interface PanelSpec {
+  side: Side;
+  label?: string;
   x: number;
   y: number;
   z: number;
@@ -372,12 +374,15 @@ function addPanel(
   color: number,
   width: number,
   height: number,
+  label?: string,
 ): void {
   const edges = sideEdges(spec)[side];
   const thickness = 0.07;
   const faceOffset = WALL_THICKNESS / 2 + thickness / 2;
   if (side === "north" || side === "south") {
     panels.push({
+      side,
+      label,
       x: spec.x + offset,
       y,
       z: edges.fixed + (side === "north" ? -faceOffset : faceOffset),
@@ -388,6 +393,8 @@ function addPanel(
     });
   } else {
     panels.push({
+      side,
+      label,
       x: edges.fixed + (side === "west" ? -faceOffset : faceOffset),
       y,
       z: spec.z + offset,
@@ -524,6 +531,7 @@ function addBuilding(spec: BuildingSpec, index: number): void {
     spec.accentColor,
     signWidth,
     0.72,
+    spec.id,
   );
   for (const direction of [-1, 1]) {
     addPanel(

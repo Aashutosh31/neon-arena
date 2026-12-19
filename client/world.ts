@@ -7,9 +7,15 @@ import {
   MAP_ROOFS,
   MAP_SIDEWALKS,
   MAP_STREETLIGHTS,
-  MAP_STREET_LINES,
-  MAP_WINDOWS,
 } from "../shared/map";
+import {
+  concreteMaterial,
+  facadePanels,
+  lampHalos,
+  pavementTexture,
+  skylineTexture,
+  streetLighting,
+} from "./city";
 
 export interface World {
   renderer: THREE.WebGLRenderer;
@@ -51,7 +57,7 @@ export function createWorld(
   scene.background = environment;
   scene.environment = environment;
   scene.environmentIntensity = 0.38;
-  scene.fog = new THREE.Fog(0x101820, 78, 255);
+  scene.fog = new THREE.Fog(0x20394c, 42, 175);
 
   const camera = new THREE.PerspectiveCamera(
     mobile ? 80 : 75,
@@ -97,11 +103,12 @@ export function createWorld(
   const floorTexture = createGroundTexture();
   const floorMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(FLOOR_SIZE, FLOOR_SIZE),
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0xe8fbff,
       map: floorTexture,
-      roughness: 0.94,
-      metalness: 0.06,
+      emissive: 0xffffff,
+      emissiveMap: streetLighting(),
+      emissiveIntensity: 0.65,
     }),
   );
   floorMesh.rotation.x = -Math.PI / 2;
@@ -121,18 +128,6 @@ export function createWorld(
   outerFloor.position.y = -0.04;
   scene.add(outerFloor);
 
-  const grid = new THREE.GridHelper(
-    FLOOR_SIZE,
-    FLOOR_SIZE,
-    0x178295,
-    0x0a3a46,
-  );
-  const gridMaterial = grid.material as THREE.LineBasicMaterial;
-  gridMaterial.transparent = true;
-  gridMaterial.opacity = 0.1;
-  grid.position.y = FLOOR_Y + 0.001;
-  scene.add(grid);
-
   const mapGeometry = new THREE.BoxGeometry(1, 1, 1);
   // Bake a subtle grime gradient into the shared wall vertices.
   const vertices = mapGeometry.getAttribute("position");
@@ -142,15 +137,7 @@ export function createWorld(
     tones.fill(shade, i * 3, i * 3 + 3);
   }
   mapGeometry.setAttribute("color", new THREE.BufferAttribute(tones, 3));
-  const mapMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    vertexColors: true,
-    roughness: 0.86,
-    metalness: 0.14,
-    emissive: 0x11171b,
-    emissiveIntensity: 0.4,
-    flatShading: true,
-  });
+  const mapMaterial = concreteMaterial(seededRandom(0x435459));
   const mapMesh = new THREE.InstancedMesh(
     mapGeometry,
     mapMaterial,
@@ -165,7 +152,7 @@ export function createWorld(
   const instanceScale = new THREE.Vector3();
   const instanceQuaternion = new THREE.Quaternion();
   const instanceColor = new THREE.Color();
-  const concreteTint = new THREE.Color(0x343839);
+  const concreteTint = new THREE.Color(0x656567);
 
   MAP_OBJECTS.forEach((object, index) => {
     instancePosition.set(
@@ -180,7 +167,7 @@ export function createWorld(
       instanceScale,
     );
     mapMesh.setMatrixAt(index, instanceMatrix);
-    mapMesh.setColorAt(index, instanceColor.setHex(object.color).lerp(concreteTint, 0.68));
+    mapMesh.setColorAt(index, instanceColor.setHex(object.color).lerp(concreteTint, 0.44));
   });
   mapMesh.instanceMatrix.needsUpdate = true;
   if (mapMesh.instanceColor) {
@@ -191,6 +178,9 @@ export function createWorld(
   mapMesh.receiveShadow = shadows;
   scene.add(mapMesh);
 
+  const trimmed = MAP_OBJECTS.filter(({ id }) =>
+    id.endsWith("-roof") || id.endsWith("-crate") || id.endsWith("-desk"),
+  );
   const trimMesh = new THREE.InstancedMesh(
     new THREE.BoxGeometry(1, 1, 1),
     new THREE.MeshStandardMaterial({
@@ -200,9 +190,9 @@ export function createWorld(
       roughness: 0.38,
       metalness: 0.45,
     }),
-    MAP_OBJECTS.length,
+    trimmed.length,
   );
-  MAP_OBJECTS.forEach((object, index) => {
+  trimmed.forEach((object, index) => {
     instancePosition.set(
       object.x,
       object.y + object.height + 0.035,
@@ -222,13 +212,9 @@ export function createWorld(
   const backdropCount = mobile ? 34 : 50;
   const backdropMesh = new THREE.InstancedMesh(
     new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshStandardMaterial({
-      color: 0x0c1b29,
-      emissive: 0x06131c,
-      emissiveIntensity: 0.65,
-      roughness: 0.86,
-      metalness: 0.28,
-      flatShading: true,
+    new THREE.MeshBasicMaterial({
+      map: skylineTexture(seededRandom(0x544f574e)),
+      toneMapped: false,
     }),
     backdropCount,
   );
@@ -267,11 +253,13 @@ export function createWorld(
     backdropMesh.setMatrixAt(index, instanceMatrix);
     backdropMesh.setColorAt(
       index,
-      instanceColor.setHex(index % 4 === 0 ? 0x102b3a : 0x07131f),
+      instanceColor.setHex(index % 4 === 0 ? 0xbceaff : 0x9fa7b4),
     );
 
     const accent = skylineAccents[index % skylineAccents.length];
-    const facadeOffset = width * 0.42;
+    const facadeOffset = Math.min(
+      width / Math.abs(Math.cos(angle)), depth / Math.abs(Math.sin(angle)),
+    ) / 2;
     instancePosition.set(
       x - Math.cos(angle) * facadeOffset,
       height * 0.55 - 0.5,
@@ -314,19 +302,20 @@ export function createWorld(
 
 function addTownDecor(scene: THREE.Scene, shadows: boolean): void {
   addSidewalks(scene, shadows);
-  addWindowPanels(scene);
+  scene.add(facadePanels());
   addHipRoofs(scene, shadows);
   addStreetLights(scene);
+  if (shadows) scene.add(lampHalos());
   addFountain(scene);
 }
 
 function addSidewalks(scene: THREE.Scene, shadows: boolean): void {
   const mesh = new THREE.InstancedMesh(
     new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshStandardMaterial({
-      color: 0x172731,
-      roughness: 0.92,
-      metalness: 0.12,
+    new THREE.MeshLambertMaterial({
+      map: pavementTexture(seededRandom(0x54494c45)),
+      color: 0x6e7d8b,
+      emissive: 0x10161c,
     }),
     MAP_SIDEWALKS.length,
   );
@@ -344,35 +333,6 @@ function addSidewalks(scene: THREE.Scene, shadows: boolean): void {
   mesh.computeBoundingSphere();
   mesh.castShadow = shadows;
   mesh.receiveShadow = shadows;
-  scene.add(mesh);
-}
-
-function addWindowPanels(scene: THREE.Scene): void {
-  const mesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      toneMapped: false,
-    }),
-    MAP_WINDOWS.length,
-  );
-  const matrix = new THREE.Matrix4();
-  const position = new THREE.Vector3();
-  const scale = new THREE.Vector3();
-  const quaternion = new THREE.Quaternion();
-  const color = new THREE.Color();
-  MAP_WINDOWS.forEach((panel, index) => {
-    position.set(panel.x, panel.y + panel.height / 2, panel.z);
-    scale.set(panel.width, panel.height, panel.depth);
-    matrix.compose(position, quaternion, scale);
-    mesh.setMatrixAt(index, matrix);
-    mesh.setColorAt(index, color.setHex(panel.color));
-  });
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) {
-    mesh.instanceColor.needsUpdate = true;
-  }
-  mesh.computeBoundingSphere();
   scene.add(mesh);
 }
 
@@ -426,7 +386,7 @@ function addStreetLights(scene: THREE.Scene): void {
       roughness: 0.5,
       metalness: 0.7,
     }),
-    MAP_STREETLIGHTS.length,
+    MAP_STREETLIGHTS.length * 3,
   );
   const lamps = new THREE.InstancedMesh(
     new THREE.BoxGeometry(1, 1, 1),
@@ -446,9 +406,15 @@ function addStreetLights(scene: THREE.Scene): void {
     scale.set(0.17, light.height, 0.17);
     matrix.compose(position, quaternion, scale);
     poles.setMatrixAt(index, matrix);
+    position.set(light.x, 0.41, light.z);
+    scale.set(0.31, 0.82, 0.31);
+    poles.setMatrixAt(index + MAP_STREETLIGHTS.length, matrix.compose(position, quaternion, scale));
+    position.set(light.x, light.height + 0.26, light.z);
+    scale.set(0.97, 0.12, 0.54);
+    poles.setMatrixAt(index + MAP_STREETLIGHTS.length * 2, matrix.compose(position, quaternion, scale));
 
     position.set(light.x, light.height + 0.12, light.z);
-    scale.set(0.62, 0.2, 0.4);
+    scale.set(0.87, 0.2, 0.44);
     matrix.compose(position, quaternion, scale);
     lamps.setMatrixAt(index, matrix);
     lamps.setColorAt(index, color.setHex(light.color));
@@ -514,29 +480,6 @@ function addFountain(scene: THREE.Scene): void {
 }
 
 function addStreetGuide(scene: THREE.Scene): void {
-  const material = new THREE.MeshBasicMaterial({
-    color: 0x00b8d4,
-    transparent: true,
-    opacity: 0.1,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const strip = new THREE.PlaneGeometry(FLOOR_SIZE - 8, 0.14);
-  for (const lane of MAP_STREET_LINES) {
-    const eastWest = new THREE.Mesh(strip, material);
-    eastWest.rotation.x = -Math.PI / 2;
-    eastWest.position.y = 0.012;
-    eastWest.position.z = lane;
-    scene.add(eastWest);
-    const northSouth = new THREE.Mesh(strip, material);
-    northSouth.rotation.x = -Math.PI / 2;
-    northSouth.rotation.z = Math.PI / 2;
-    northSouth.position.y = 0.012;
-    northSouth.position.x = lane;
-    scene.add(northSouth);
-  }
-
   const plaza = new THREE.Mesh(
     new THREE.RingGeometry(5.4, 5.7, 64),
     new THREE.MeshBasicMaterial({
@@ -694,7 +637,7 @@ function createGroundTexture(): THREE.CanvasTexture {
     return new THREE.CanvasTexture(canvas);
   }
 
-  context.fillStyle = "#161d22";
+  context.fillStyle = "#262b31";
   context.fillRect(0, 0, canvas.width, canvas.height);
 
   const random = seededRandom(0x61737068);
@@ -727,7 +670,7 @@ function createGroundTexture(): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(FLOOR_SIZE / 34, FLOOR_SIZE / 34);
+  texture.repeat.set(FLOOR_SIZE / 14, FLOOR_SIZE / 14);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   return texture;

@@ -131,6 +131,21 @@ function createScorchTexture(): THREE.CanvasTexture {
       context.arc(x, y, speck, 0, Math.PI * 2);
       context.fill();
     }
+    // Irregular chipped rim and recessed core, shared by the whole decal pool.
+    for (let i = 0; i < 13; i++) {
+      const a = i * Math.PI * 2 / 13;
+      context.fillStyle = i < 6 ? "#b2a99a85" : "#343137cc";
+      context.beginPath();
+      context.moveTo(center, center);
+      context.lineTo(center + 26 * Math.cos(a), center + 26 * Math.sin(a));
+      const r = 24 + (i * 7) % 17;
+      context.lineTo(center + r * Math.cos(a + 0.4), center + r * Math.sin(a + 0.4));
+      context.fill();
+    }
+    context.fillStyle = "#06080b";
+    context.beginPath();
+    context.ellipse(center, center, 20, 18, 0.45, 0, 2 * Math.PI);
+    context.fill();
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

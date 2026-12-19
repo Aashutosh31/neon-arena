@@ -15,6 +15,9 @@ interface RemotePlayer {
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const BOX_GEOMETRY = new THREE.BoxGeometry(1, 1, 1);
+const VEST_GEOMETRY = new THREE.CylinderGeometry(0.33, 0.265, 0.43, 8)
+  .rotateY(Math.PI / 8).scale(1, 1, 0.64);
+const PAULDRON_GEOMETRY = new THREE.SphereGeometry(1, 8, 5);
 const HEAD_GEOMETRY = new THREE.SphereGeometry(0.185, 10, 8);
 const HELMET_GEOMETRY = new THREE.SphereGeometry(
   0.205,
@@ -304,9 +307,18 @@ export class RemoteManager {
 
     addBox(group, material, 0.48, 0.22, 0.3, 0, 0.86, 0);
     addBox(group, SUIT_MATERIAL, 0.52, 0.24, 0.31, 0, 1.05, 0);
-    addBox(group, material, 0.57, 0.42, 0.34, 0, 1.29, 0);
+    const vest = new THREE.Mesh(VEST_GEOMETRY, material);
+    vest.position.y = 1.29;
+    group.add(vest);
     addBox(group, RIFLE_MATERIAL, 0.35, 0.26, 0.08, 0, 1.31, -0.178);
     for (const side of [-1, 1]) {
+      const shoulder = new THREE.Mesh(PAULDRON_GEOMETRY, material);
+      shoulder.scale.set(0.134, 0.127, 0.165);
+      shoulder.position.set(side * 0.34, 1.41, 0);
+      group.add(shoulder);
+      addBox(group, RIFLE_MATERIAL, 0.028, 0.105, 0.17, side * 0.446, 1.41, 0).rotation.z = -side * 0.28;
+      addBox(group, material, 0.032, 0.032, 0.124, side * 0.455, 1.41, 0);
+      addBox(group, SUIT_MATERIAL, 0.076, 0.045, 0.39, side * 0.2, 1.495, 0);
       addBox(group, SUIT_MATERIAL, 0.125, 0.17, 0.105, side * 0.078, 1.12, -0.19);
       addBox(group, material, 0.115, 0.026, 0.012, side * 0.078, 1.16, -0.245);
       addBox(group, RIFLE_MATERIAL, 0.11, 0.15, 0.19, side * 0.264, 0.91, 0);
@@ -317,8 +329,11 @@ export class RemoteManager {
     addBox(group, SUIT_MATERIAL, 0.08, 0.36, 0.05, 0.2, 1.29, -0.18);
     addBox(group, VISOR_MATERIAL, 0.16, 0.034, 0.035, 0, 1.39, -0.22);
     addBox(group, SUIT_MATERIAL, 0.42, 0.4, 0.16, 0, 1.24, 0.24);
-    addBox(group, material, 0.2, 0.18, 0.3, -0.35, 1.42, 0);
-    addBox(group, material, 0.2, 0.18, 0.3, 0.35, 1.42, 0);
+    addBox(group, RIFLE_MATERIAL, 0.078, 0.23, 0.09, -0.228, 1.311, 0.184);
+    addBox(group, SUIT_MATERIAL, 0.012, 0.225, 0.012, -0.228, 1.53, 0.184);
+    for (let i = 0; i < 3; i++) {
+      addBox(group, RIFLE_MATERIAL, 0.23, 0.024, 0.02, 0, 1.14 + i * 0.055, 0.32);
+    }
 
     const neck = new THREE.Mesh(NECK_GEOMETRY, SUIT_MATERIAL);
     neck.position.y = 1.54;
@@ -331,6 +346,9 @@ export class RemoteManager {
     const helmet = new THREE.Mesh(HELMET_GEOMETRY, material);
     helmet.position.y = 1.68;
     group.add(helmet);
+    addBox(group, RIFLE_MATERIAL, 0.305, 0.03, 0.115, 0, 1.746, -0.165).rotation.x = -0.1;
+    addBox(group, SUIT_MATERIAL, 0.074, 0.069, 0.087, 0, 1.789, -0.151);
+    addBox(group, material, 0.106, 0.037, 0.03, 0, 1.714, 0.19);
 
     addBox(group, RIFLE_MATERIAL, 0.31, 0.107, 0.072, 0, 1.685, -0.177);
     addBox(group, VISOR_MATERIAL, 0.265, 0.048, 0.02, 0, 1.685, -0.211);
@@ -365,7 +383,6 @@ export class RemoteManager {
         color: material.color,
         transparent: true,
         opacity: 0.36,
-        side: THREE.DoubleSide,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       }),

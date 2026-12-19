@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { PickupState } from "../shared/types";
+import { mergeStaticMeshes } from "./merge";
 
 const MEDKIT_MATERIAL = new THREE.MeshStandardMaterial({
   color: 0xe8fff8,
@@ -47,7 +48,6 @@ const RING_MATERIAL = new THREE.MeshBasicMaterial({
   color: 0x66f6ff,
   transparent: true,
   opacity: 0.4,
-  side: THREE.DoubleSide,
   depthWrite: false,
   blending: THREE.AdditiveBlending,
 });
@@ -56,7 +56,6 @@ const GRENADE_RING_MATERIAL = new THREE.MeshBasicMaterial({
   color: 0xff8a5b,
   transparent: true,
   opacity: 0.42,
-  side: THREE.DoubleSide,
   depthWrite: false,
   blending: THREE.AdditiveBlending,
 });
@@ -72,6 +71,7 @@ interface PickupVisual {
 export class PickupManager {
   private readonly scene: THREE.Scene;
   private readonly pickups = new Map<string, PickupVisual>();
+  private readonly models = new Map<PickupState["kind"], THREE.Group>();
   private elapsed = 0;
 
   constructor(scene: THREE.Scene) {
@@ -117,25 +117,30 @@ export class PickupManager {
     this.pickups.clear();
   }
 
-  private create(state: PickupState): PickupVisual {
+  private buildModel(kind: PickupState["kind"]): THREE.Group {
     const group = new THREE.Group();
-    if (state.kind === "medkit") {
+    if (kind === "medkit") {
       const body = new THREE.Mesh(
         new THREE.BoxGeometry(0.56, 0.3, 0.42),
         MEDKIT_MATERIAL,
       );
       const crossA = new THREE.Mesh(
-        new THREE.BoxGeometry(0.32, 0.32, 0.1),
+        new THREE.BoxGeometry(0.24, 0.078, 0.436),
         MEDKIT_CROSS_MATERIAL,
       );
       const crossB = new THREE.Mesh(
-        new THREE.BoxGeometry(0.1, 0.32, 0.32),
+        new THREE.BoxGeometry(0.078, 0.24, 0.438),
         MEDKIT_CROSS_MATERIAL,
       );
-      crossA.position.z = 0.22;
-      crossB.position.z = 0.22;
-      group.add(body, crossA, crossB);
-    } else if (state.kind === "grenade") {
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.045, 0.06), MEDKIT_CROSS_MATERIAL);
+      handle.position.y = 0.17;
+      group.add(body, crossA, crossB, handle);
+      for (const side of [-1, 1]) {
+        const latch = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.314, 0.43), MEDKIT_CROSS_MATERIAL);
+        latch.position.x = side * 0.2;
+        group.add(latch);
+      }
+    } else if (kind === "grenade") {
       const body = new THREE.Mesh(
         new THREE.IcosahedronGeometry(0.26, 1),
         GRENADE_BODY_MATERIAL,
@@ -163,14 +168,20 @@ export class PickupManager {
 
     const ring = new THREE.Mesh(
       RING_GEOMETRY,
-      state.kind === "grenade"
+      kind === "grenade"
         ? GRENADE_RING_MATERIAL
         : RING_MATERIAL,
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = -0.36;
     group.add(ring);
+    mergeStaticMeshes(group);
+    this.models.set(kind, group);
+    return group;
+  }
 
+  private create(state: PickupState): PickupVisual {
+    const group = (this.models.get(state.kind) ?? this.buildModel(state.kind)).clone();
     group.position.set(state.position.x, state.position.y, state.position.z);
     group.visible = state.available;
     this.scene.add(group);

@@ -168,6 +168,10 @@ interface GunPart {
 
 interface GunModel {
   group: THREE.Group;
+  supportHand: THREE.Group;
+  handRest: THREE.Vector3;
+  magazine: THREE.Group | null;
+  magazineZ: number;
   flash: THREE.Group;
   flashMaterials: THREE.SpriteMaterial[];
   basePosition: THREE.Vector3;
@@ -180,6 +184,26 @@ interface GunModel {
 
 let flashStarTexture: THREE.CanvasTexture | null = null;
 let flashGlowTexture: THREE.CanvasTexture | null = null;
+
+function walnutGrain(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#efdfd3";
+  ctx.fillRect(0, 0, 128, 128);
+  for (let row = -4; row < 132; row += 2) {
+    ctx.strokeStyle = row % 6 ? "#75351937" : "#60240f66";
+    ctx.lineWidth = row % 8 ? 0.8 : 1.8;
+    ctx.beginPath();
+    for (let x = 0; x <= 128; x += 4) {
+      ctx.lineTo(x, row + 2 * Math.sin(x / 17 + row / 9) + Math.sin(x / 8 + row / 6));
+    }
+    ctx.stroke();
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
 
 function getFlashStarTexture(): THREE.CanvasTexture {
   if (flashStarTexture) {
@@ -339,6 +363,43 @@ export class Gun {
     metalness: 0.08,
     flatShading: true,
   });
+
+  private readonly glove = this.buildGlove();
+
+  private buildGlove(): THREE.Group {
+    const glove = new THREE.Group();
+    const pad = (w: number, h: number, d: number, x: number, y: number, z: number,
+      material = this.gloveMaterial) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+      mesh.position.set(x, y, z);
+      glove.add(mesh);
+      return mesh;
+    };
+    pad(0.105, 0.086, 0.15, -0.028, 0, 0);
+    pad(0.044, 0.095, 0.09, -0.068, 0.045, 0.018).rotation.x = -0.48;
+    for (let i = 0; i < 4; i++) {
+      const z = -0.061 + i * 0.037;
+      pad(0.095, 0.035, 0.032, 0.017, 0.012, z).rotation.z = 0.15;
+      pad(0.035, 0.058, 0.032, 0.055, 0.046, z, this.darkMaterial).rotation.z = 0.23;
+    }
+    pad(0.135, 0.104, 0.064, -0.085, -0.037, 0.087, this.darkMaterial).rotation.y = -0.66;
+    const sleeve = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.063, 0.095, 0.46, 9), this.darkMaterial,
+    );
+    sleeve.position.set(-0.227, -0.134, 0.228);
+    sleeve.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0.68, -1).normalize());
+    glove.add(sleeve);
+    for (const offset of [0.04, 0.12]) {
+      const cuff = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.081, 0.084, 0.025, 9), this.gloveMaterial,
+      );
+      cuff.quaternion.copy(sleeve.quaternion);
+      cuff.position.set(0, offset, 0).applyQuaternion(cuff.quaternion).add(sleeve.position);
+      glove.add(cuff);
+    }
+    mergeStaticMeshes(glove);
+    return glove;
+  }
 
   constructor(compact = false) {
     this.compact = compact;
@@ -519,7 +580,22 @@ export class Gun {
     const targetZ = target.z * (this.compact ? 1.06 : 1);
     const reloadRatio =
       this.reloadDuration > 0 ? this.reloadRemaining / this.reloadDuration : 0;
-    const reloadDip = Math.sin(reloadRatio * Math.PI) * 0.16;
+    const progress = 1 - reloadRatio;
+    const reach = THREE.MathUtils.smoothstep(progress, 0.04, 0.26) *
+      (1 - THREE.MathUtils.smoothstep(progress, 0.71, 0.94));
+    const pull = THREE.MathUtils.smoothstep(progress, 0.26, 0.44) *
+      (1 - THREE.MathUtils.smoothstep(progress, 0.52, 0.71));
+    const reloadDip = Math.sin(reloadRatio * Math.PI) * (model.magazine ? 0.055 : 0.12);
+    model.supportHand.position.copy(model.handRest);
+    if (model.magazine) {
+      model.magazine.position.set(-pull * 0.055, -pull * 0.29, pull * 0.032);
+      model.supportHand.position.y += (-0.21 - model.handRest.y) * reach;
+      model.supportHand.position.z += (model.magazineZ - model.handRest.z) * reach;
+      model.supportHand.position.add(model.magazine.position);
+    } else {
+      model.supportHand.position.z += reach * 0.24;
+      model.supportHand.position.y -= reach * 0.08;
+    }
     const switchDip = this.switchRemaining * 0.9;
 
     const swayScale = this.aiming ? 0.28 : 1;
@@ -533,18 +609,18 @@ export class Gun {
     // Include motion in the target so sway doesn't accumulate at high FPS.
     this.object.position.x = THREE.MathUtils.lerp(
       this.object.position.x,
-      targetX + this.swayX * swayScale + bobX - reloadDip * 0.35,
+      targetX + this.swayX * swayScale + bobX - reloadDip * 0.55,
       blend,
     );
     this.object.position.y = THREE.MathUtils.lerp(
       this.object.position.y,
-      target.y - reloadDip - switchDip - this.landingDip - this.sprintAmount * 0.04
+      target.y - reloadDip + reach * 0.115 - switchDip - this.landingDip - this.sprintAmount * 0.04
         + this.swayY * swayScale + bobY,
       blend,
     );
     this.object.position.z = THREE.MathUtils.lerp(
       this.object.position.z,
-      targetZ + this.recoil * 0.15,
+      targetZ + this.recoil * 0.15 - reach * 0.125,
       blend,
     );
 
@@ -553,7 +629,7 @@ export class Gun {
       (this.aiming ? 0 : -0.1) + this.swayX * swayScale + this.sprintAmount * 0.19,
       (this.aiming ? 0 : -0.045) -
         this.recoil * 0.025 -
-        this.swayX * swayScale - reloadDip * 2.6 - this.sprintAmount * 0.16,
+        this.swayX * swayScale - reloadDip * 2.6 - reach * 0.38 - this.sprintAmount * 0.16,
     );
     this.object.quaternion.setFromEuler(this.euler);
   }
@@ -670,8 +746,10 @@ export class Gun {
     let flashZ = -0.8;
     let supportY = -0.12;
     let supportZ = -0.4;
+    const magazine = compactAuto || assaultRifle ? new THREE.Group() : null;
+    const magazineZ = weapon === "groza" ? 0.12 : weapon === "mp40" ? -0.31 : -0.19;
 
-    if (compactAuto || assaultRifle) {
+    if (magazine) {
       const steel = this.metalMaterial;
       const dark = this.darkMaterial;
       const grip = compactAuto ? this.polymerMaterial : this.gripMaterial;
@@ -680,6 +758,14 @@ export class Gun {
       flashZ = muzzle - 0.055;
       supportY = -0.1;
       supportZ = weapon === "mp40" ? -0.31 : -0.46;
+      addRail(compactAuto ? 0.082 : 0.096, -0.048, 0.38, dark);
+      for (const side of [-1, 1]) {
+        addBox(0.009, 0.036, 0.153, side * 0.063, 0.006, 0.068, steel);
+        for (const z of [0.01, 0.122]) {
+          addCylinder(0.009, 0.012, side * 0.068, 0.006, z, dark, 6).rotation.z = Math.PI / 2;
+        }
+        addBox(0.016, 0.035, 0.055, side * 0.04, 0.117, -0.068, dark);
+      }
       addCylinder(0.018, -muzzle - 0.28, 0, 0.015, (muzzle - 0.28) / 2, steel);
       addCylinder(0.03, 0.085, 0, 0.015, muzzle, dark);
       addCylinder(0.032, 0.012, 0, 0.015, muzzle + 0.034, accentMaterial);
@@ -697,7 +783,7 @@ export class Gun {
         addBox(0.115, 0.16, 0.035, 0, -0.05, 0.43, grip);
         if (folding) {
           addBox(0.098, 0.16, 0.103, 0, -0.086, -0.31, dark);
-          addBox(0.068, 0.28, 0.083, 0, -0.27, -0.31, steel);
+          magazine.add(addBox(0.068, 0.28, 0.083, 0, -0.27, -0.31, steel));
           for (let i = 0; i < 5; i++) {
             addCylinder(0.069, 0.016, 0, 0.016, 0.055 + i * 0.023, dark);
           }
@@ -705,22 +791,27 @@ export class Gun {
         } else {
           addBox(0.106, 0.115, 0.286, 0, -0.008, -0.483, grip);
           addCylinder(0.024, 0.32, 0, 0.052, -0.475, dark);
-          addBox(0.064, 0.15, 0.087, 0, -0.14, -0.197, steel);
-          addBox(0.064, 0.14, 0.087, 0, -0.271, -0.217, steel).rotation.x = 0.32;
+          const lower = addBox(0.064, 0.14, 0.087, 0, -0.271, -0.217, steel);
+          lower.rotation.x = 0.32;
+          magazine.add(lower, addBox(0.064, 0.15, 0.087, 0, -0.14, -0.197, steel));
           for (let i = 0; i < 6; i++) {
             addBox(0.111, 0.078, 0.012, 0, -0.021, -0.4 - i * 0.036, dark);
           }
         }
       } else {
         const furniture = new THREE.MeshStandardMaterial({
-          color: bullpup ? 0x536043 : 0x9a4925, roughness: 0.72, flatShading: true,
+          color: bullpup ? 0x536043 : 0xb76536,
+          map: bullpup ? null : walnutGrain(),
+          roughness: 0.72,
+          flatShading: true,
         });
         addBox(0.126, 0.146, 0.62, 0, 0, -0.042, dark);
         addCylinder(0.055, 0.54, 0, 0.04, -0.035, steel);
-        const magZ = bullpup ? 0.12 : -0.19;
         for (let i = 0; i < 3; i++) {
-          addBox(0.073, 0.103, 0.135, 0, -0.112 - i * 0.086,
-            magZ - i * i * 0.012, steel).rotation.x = i * 0.24;
+          const segment = addBox(0.073, 0.103, 0.135, 0, -0.112 - i * 0.086,
+            magazineZ - i * i * 0.012, steel);
+          segment.rotation.x = i * 0.24;
+          magazine.add(segment);
         }
         if (bullpup) {
           addBox(0.137, 0.17, 0.18, 0, 0, 0.256, furniture);
@@ -730,6 +821,15 @@ export class Gun {
           for (const z of [-0.3, 0.065]) addBox(0.066, 0.092, 0.04, 0, 0.127, z, dark);
         } else {
           addBox(0.112, 0.152, 0.27, 0, -0.028, 0.37, furniture).rotation.x = 0.14;
+          addBox(0.12, 0.146, 0.046, 0, -0.012, 0.261, dark);
+          addBox(0.073, 0.026, 0.172, 0, 0.055, 0.38, grip).rotation.x = 0.14;
+          for (let i = 0; i < 6; i++) {
+            const ridge = addBox(0.076, 0.01, 0.007, 0, 0.077 - i * 0.0035, 0.31 + i * 0.025, dark);
+            ridge.rotation.x = 0.14;
+          }
+          for (const z of [-0.63, -0.56, -0.49, -0.42]) {
+            addBox(0.121, 0.018, 0.036, 0, 0.019, z, dark);
+          }
           addBox(0.118, 0.094, 0.34, 0, -0.02, -0.52, furniture);
           addCylinder(0.042, 0.27, 0, 0.05, -0.503, furniture);
           addCylinder(0.021, 0.2, 0, 0.053, -0.727, steel);
@@ -1034,12 +1134,8 @@ export class Gun {
       }
     }
 
-    const supportHand = new THREE.Mesh(
-      new THREE.BoxGeometry(0.078, 0.07, 0.14),
-      this.gloveMaterial,
-    );
-    supportHand.position.set(0.035, supportY, supportZ);
-    supportHand.rotation.x = 0.42;
+    const supportHand = this.glove.clone();
+    supportHand.position.set(0, supportY + 0.015, supportZ);
     group.add(supportHand);
 
     const flashColor = new THREE.Color(spec.accent).lerp(
@@ -1103,6 +1199,11 @@ export class Gun {
       weapon === "dmr" ? 0.07 : weapon === "lmg" ? 0.06 : compactAuto ? 0.032 : 0.055;
 
     const keep = new Set<THREE.Object3D>([flash, supportHand]);
+    if (magazine) {
+      mergeStaticMeshes(magazine);
+      group.add(magazine);
+      keep.add(magazine);
+    }
     for (const part of parts) {
       keep.add(part.object);
     }
@@ -1113,6 +1214,10 @@ export class Gun {
     // sights from centering while aiming.
     return {
       group,
+      supportHand,
+      handRest: supportHand.position.clone(),
+      magazine,
+      magazineZ,
       flash,
       flashMaterials,
       basePosition,
